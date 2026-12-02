@@ -1,0 +1,63 @@
+# Forex alert agent configuration.
+# Edit freely: pairs, conversion targets and rule thresholds all live here.
+
+[settings]
+# Hours between scheduled checks. Alerts fire only for events within this window,
+# so each event is reported once. Keep it equal to the schedule interval.
+window_hours = 4
+# Trading signals below this strength (1-3) are listed as "minor" and don't
+# trigger a notification on their own. Conversion alerts always notify.
+min_trading_strength = 2
+
+# Pairs watched for technical trading signals (BASE/QUOTE).
+[trading]
+pairs = [
+  # USD majors
+  "EUR/USD", "GBP/USD", "USD/JPY", "USD/CAD", "AUD/USD", "USD/CHF",
+  # Crosses
+  "EUR/GBP", "EUR/JPY", "GBP/JPY",
+]
+
+# Rule parameters (defaults shown; remove a line to use the default).
+[trading.params]
+sma_fast = 50          # daily SMA for golden/death cross
+sma_slow = 200
+ema_fast = 20          # hourly EMA crossover (short-term momentum)
+ema_slow = 50
+rsi_period = 14
+rsi_overbought = 70
+rsi_oversold = 30
+bollinger_period = 20
+bollinger_k = 2.0
+breakout_days = 20     # Donchian-style N-day high/low breakout
+big_move_z = 2.5       # alert when a window's move exceeds this many "normal" moves
+
+# Conversion timing: you hold `have` and need to buy `want`.
+# Alerts when the rate is unusually good versus its recent history, or hits your target.
+#   target               = alert when 1 `have` buys at least this much `want` (optional)
+#   lookback_days        = history used to judge "good" (trading days)
+#   favorable_percentile = alert when the rate is in the best N% of that history
+
+[[conversions]]
+name = "Buy EUR with USD"
+have = "USD"
+want = "EUR"
+lookback_days = 90
+favorable_percentile = 10
+# target = 0.95        # e.g. alert when $1 buys at least EUR 0.95
+
+[[conversions]]
+name = "Buy GBP with USD"
+have = "USD"
+want = "GBP"
+lookback_days = 90
+favorable_percentile = 10
+# target = 0.80
+
+[[conversions]]
+name = "Buy CAD with USD"
+have = "USD"
+want = "CAD"
+lookback_days = 90
+favorable_percentile = 10
+# target = 1.45

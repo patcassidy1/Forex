@@ -1,0 +1,101 @@
+import datetime as dt
+import math
+import unittest
+
+from forex_agent import indicators as ind
+from forex_agent.data import PairData
+from forex_agent.signals import (
+    DEFAULT_TRADING,
+    conversion_alerts,
+    effective_series,
+    trading_alerts,
+)
+
+H = 3600
+START = int(dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc).timestamp())
+
+
+def make_pair(pair, daily_closes, hourly_tail=()):
+    """Daily closes on consecutive days, then optional hourly prices on the next day."""
+    days = [dt.date(2026, 1, 1) + dt.timedelta(days=i) for i in range(len(daily_closes))]
+    daily = list(zip(days, daily_closes))
+    # One hourly point at the end of each day so price_at works across history.
+    hourly = [(START + i * 24 * H + 23 * H, c) for i, c in enumerate(daily_closes)]
+    last_day_start = START + len(daily_closes) * 24 * H
+    hourly += [(last_day_start + (i + 1) * H, c) for i, c in enumerate(hourly_tail)]
+    return PairData(pair, "test", hourly, daily), last_day_start + len(hourly_tail) * H
+
+
+class IndicatorTests(unittest.TestCase):
+    def test_sma_ema(self):
+        self.assertEqual(ind.sma([1, 2, 3, 4], 2), 3.5)
+        self.assertIsNone(ind.sma([1], 2))
+        self.assertAlmostEqual(ind.ema([5] * 30, 10), 5)
+
+    def test_rsi_extremes(self):
+        self.assertEqual(ind.rsi(list(range(1, 30))), 100.0)
+        self.assertLess(ind.rsi(list(range(30, 1, -1))), 1)
+        self.assertIsNone(ind.rsi([1, 2, 3]))
+
+    def test_percentile_and_bollinger(self):
+        self.assertEqual(ind.percentile_rank([1, 2, 3, 4], 3), 75.0)
+        lo, mid, hi = ind.bollinger([1, 2, 3, 4, 5], 5, 2)
+        self.assertEqual(mid, 3)
+        self.assertAlmostEqual(hi - mid, 2 * math.sqrt(2.5))
+
+
+class TradingAlertTests(unittest.TestCase):
+    def test_breakout_fires_once(self):
+        closes = [1.0 + 0.001 * math.sin(i) for i in range(60)]
+        pair, now = make_pair("EUR/USD", closes, hourly_tail=[1.0, 1.0, 1.05, 1.05])
+        rules = {a.rule: a for a in trading_alerts(pair, now, 4 * H)}
+        self.assertIn("breakout", rules)
+        self.assertEqual(rules["breakout"].direction, "bullish")
+        # Two hours later with no new extreme, the same breakout is not repeated.
+        pair2, now2 = make_pair("EUR/USD", closes, hourly_tail=[1.0, 1.0, 1.05, 1.05, 1.05, 1.05])
+        rules2 = {a.rule for a in trading_alerts(pair2, now2, 2 * H)}
+        self.assertNotIn("breakout", rules2)
+
+    def test_golden_cross(self):
+        p = {**DEFAULT_TRADING, "sma_fast": 5, "sma_slow": 20}
+        closes = [1.0 - 0.001 * i for i in range(30)] + [0.97 + 0.004 * i for i in range(6)]
+        pair, now = make_pair("EUR/USD", closes, hourly_tail=[1.0])
+        crosses = [a for a in trading_alerts(pair, now, 30 * H, p) if a.rule == "sma_cross"]
+        self.assertEqual(len(crosses), 1)
+        self.assertEqual(crosses[0].direction, "bullish")
+
+    def test_quiet_market_no_alerts(self):
+        closes = [1.0 + 0.0005 * math.sin(i / 3) for i in range(250)]
+        pair, now = make_pair("EUR/USD", closes, hourly_tail=[closes[-1]] * 4)
+        alerts = [a for a in trading_alerts(pair, now, 4 * H) if a.rule not in ("ema_cross",)]
+        self.assertEqual(alerts, [])
+
+
+class ConversionAlertTests(unittest.TestCase):
+    cfg = {"have": "USD", "want": "EUR", "lookback_days": 30, "favorable_percentile": 10}
+
+    def test_effective_series_inverts(self):
+        self.assertEqual(effective_series("EUR/USD", "USD", "EUR", [2.0]), [0.5])
+        self.assertEqual(effective_series("USD/CAD", "USD", "CAD", [1.4]), [1.4])
+        with self.assertRaises(ValueError):
+            effective_series("GBP/JPY", "USD", "EUR", [1])
+
+    def test_best_rate_when_eurusd_drops(self):
+        closes = [1.10 + 0.002 * math.sin(i) for i in range(40)]
+        # EUR/USD falls -> each USD buys more EUR -> favorable.
+        pair, now = make_pair("EUR/USD", closes, hourly_tail=[1.10, 1.10, 1.07])
+        alerts = conversion_alerts(pair, self.cfg, now, 4 * H)
+        self.assertEqual([a.rule for a in alerts], ["range"])
+        self.assertEqual(alerts[0].strength, 3)
+
+    def test_target(self):
+        closes = [1.10] * 40
+        cfg = {**self.cfg, "target": 0.93}
+        pair, now = make_pair("EUR/USD", closes, hourly_tail=[1.10, 1.07])  # 1/1.07 = 0.9346
+        self.assertIn("target", [a.rule for a in conversion_alerts(pair, cfg, now, 4 * H)])
+        pair, now = make_pair("EUR/USD", closes, hourly_tail=[1.10, 1.09])
+        self.assertNotIn("target", [a.rule for a in conversion_alerts(pair, cfg, now, 4 * H)])
+
+
+if __name__ == "__main__":
+    unittest.main()

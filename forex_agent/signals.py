@@ -1,0 +1,244 @@
+"""Alert rules.
+
+Every rule describes a *state* (e.g. "RSI is oversold", "50-day SMA is above
+the 200-day"). An alert fires only when the state changed between the start
+of the check window and now, so a scheduled run every N hours with a window
+of N hours reports each event once without needing to store anything.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import asdict, dataclass
+
+from . import indicators as ind
+from .data import PairData, split_pair
+
+
+@dataclass
+class Alert:
+    pair: str
+    category: str  # "conversion" | "trading"
+    rule: str
+    direction: str  # "bullish" / "bearish" for the pair's base currency, or "favorable"
+    strength: int  # 1 (minor) .. 3 (strong)
+    message: str
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+# ---------------------------------------------------------------- trading ---
+
+DEFAULT_TRADING = {
+    "sma_fast": 50,
+    "sma_slow": 200,
+    "ema_fast": 20,
+    "ema_slow": 50,
+    "rsi_period": 14,
+    "rsi_overbought": 70,
+    "rsi_oversold": 30,
+    "bollinger_period": 20,
+    "bollinger_k": 2.0,
+    "breakout_days": 20,
+    "big_move_z": 2.5,
+}
+
+
+def trading_states(daily: list[float], hourly: list[float], p: dict) -> dict[str, str | None]:
+    s: dict[str, str | None] = {}
+    price = daily[-1] if daily else None
+
+    fast, slow = ind.sma(daily, p["sma_fast"]), ind.sma(daily, p["sma_slow"])
+    s["sma_cross"] = None if fast is None or slow is None else ("bull" if fast > slow else "bear")
+
+    efast, eslow = ind.ema(hourly, p["ema_fast"]), ind.ema(hourly, p["ema_slow"])
+    s["ema_cross"] = None if efast is None or eslow is None else ("bull" if efast > eslow else "bear")
+
+    r = ind.rsi(daily, p["rsi_period"])
+    s["rsi"] = (
+        "oversold" if r is not None and r <= p["rsi_oversold"]
+        else "overbought" if r is not None and r >= p["rsi_overbought"]
+        else None
+    )
+
+    bands = ind.bollinger(daily, p["bollinger_period"], p["bollinger_k"])
+    s["bollinger"] = (
+        None if bands is None or price is None
+        else "below" if price < bands[0]
+        else "above" if price > bands[2]
+        else None
+    )
+
+    n = p["breakout_days"]
+    if len(daily) > n:
+        prior = daily[-n - 1 : -1]
+        s["breakout"] = "up" if price > max(prior) else "down" if price < min(prior) else None
+    else:
+        s["breakout"] = None
+    return s
+
+
+def trend_bias(daily: list[float], hourly: list[float], p: dict) -> tuple[int, int]:
+    """(score, max) where positive score = uptrend in the base currency."""
+    price = daily[-1] if daily else None
+    checks = []
+    fast, slow = ind.sma(daily, p["sma_fast"]), ind.sma(daily, p["sma_slow"])
+    if price is not None and slow is not None:
+        checks.append(price > slow)
+    if price is not None and fast is not None:
+        checks.append(price > fast)
+    if fast is not None and slow is not None:
+        checks.append(fast > slow)
+    efast, eslow = ind.ema(hourly, p["ema_fast"]), ind.ema(hourly, p["ema_slow"])
+    if efast is not None and eslow is not None:
+        checks.append(efast > eslow)
+    return sum(1 if c else -1 for c in checks), len(checks)
+
+
+_CROSS_RULES = {"sma_cross", "ema_cross"}
+
+
+def _describe(rule: str, state: str, p: dict) -> tuple[str, str, int]:
+    """(direction, message, base strength) for a newly entered state."""
+    if rule == "sma_cross":
+        if state == "bull":
+            return "bullish", f"Golden cross: {p['sma_fast']}-day SMA moved above the {p['sma_slow']}-day", 2
+        return "bearish", f"Death cross: {p['sma_fast']}-day SMA moved below the {p['sma_slow']}-day", 2
+    if rule == "ema_cross":
+        word = "above" if state == "bull" else "below"
+        return ("bullish" if state == "bull" else "bearish"), (
+            f"Hourly {p['ema_fast']}-EMA crossed {word} the {p['ema_slow']}-EMA (short-term momentum shift)"
+        ), 1
+    if rule == "rsi":
+        if state == "oversold":
+            return "bullish", f"Daily RSI fell to oversold (<= {p['rsi_oversold']}); bounce potential", 1
+        return "bearish", f"Daily RSI rose to overbought (>= {p['rsi_overbought']}); pullback potential", 1
+    if rule == "bollinger":
+        if state == "below":
+            return "bullish", "Closed below the lower Bollinger band (stretched to the downside; mean-reversion setup)", 1
+        return "bearish", "Closed above the upper Bollinger band (stretched to the upside; mean-reversion setup)", 1
+    if rule == "breakout":
+        if state == "up":
+            return "bullish", f"Broke above the {p['breakout_days']}-day high (breakout)", 2
+        return "bearish", f"Broke below the {p['breakout_days']}-day low (breakdown)", 2
+    raise ValueError(rule)
+
+
+def trading_alerts(data: PairData, now: int, window_s: int, params: dict | None = None) -> list[Alert]:
+    p = {**DEFAULT_TRADING, **(params or {})}
+    then = now - window_s
+    d_now, h_now = data.daily_as_of(now), data.hourly_as_of(now)
+    d_then, h_then = data.daily_as_of(then), data.hourly_as_of(then)
+    if len(d_now) < 2:
+        return []
+    s_now, s_then = trading_states(d_now, h_now, p), trading_states(d_then, h_then, p)
+    bias, _ = trend_bias(d_now, h_now, p)
+
+    alerts = []
+    for rule, state in s_now.items():
+        prev = s_then.get(rule)
+        if state is None or state == prev:
+            continue
+        if rule in _CROSS_RULES and prev is None:
+            continue  # not enough history at window start to know it was a cross
+        direction, msg, strength = _describe(rule, state, p)
+        aligned = (direction == "bullish" and bias > 0) or (direction == "bearish" and bias < 0)
+        if aligned:
+            strength += 1
+            msg += "; aligned with the broader trend"
+        alerts.append(Alert(data.pair, "trading", rule, direction, min(strength, 3), msg))
+
+    # Unusually large move inside the window, relative to recent hourly volatility.
+    p_now, p_then = data.price_at(now), data.price_at(then)
+    rets = ind.log_returns(h_now[-24 * 30 :])
+    sd = ind.stdev(rets)
+    if p_now and p_then and sd and data.source == "yahoo":
+        hours = max(window_s / 3600, 1)
+        move = math.log(p_now / p_then)
+        z = move / (sd * math.sqrt(hours))
+        if abs(z) >= p["big_move_z"]:
+            direction = "bullish" if move > 0 else "bearish"
+            alerts.append(Alert(
+                data.pair, "trading", "big_move", direction, 2 if abs(z) < 4 else 3,
+                f"Unusual move: {move * 100:+.2f}% in {hours:g}h ({abs(z):.1f}x normal volatility)",
+            ))
+    return alerts
+
+
+# ------------------------------------------------------------- conversion ---
+
+def effective_series(pair: str, have: str, want: str, closes: list[float]) -> list[float]:
+    """Convert pair closes into 'units of `want` received per 1 unit of `have`'."""
+    base, quote = split_pair(pair)
+    if (base, quote) == (have, want):
+        return list(closes)
+    if (base, quote) == (want, have):
+        return [1 / c for c in closes]
+    raise ValueError(f"{pair} does not convert {have} -> {want}")
+
+
+def conversion_states(eff: list[float], cfg: dict) -> dict[str, str | None]:
+    s: dict[str, str | None] = {}
+    if not eff:
+        return s
+    price = eff[-1]
+    target = cfg.get("target")
+    s["target"] = "hit" if target is not None and price >= target else None
+
+    lookback = cfg.get("lookback_days", 90)
+    history = eff[-lookback - 1 : -1]
+    if len(history) >= min(lookback, 20):
+        rank = ind.percentile_rank(history, price)
+        if price > max(history):
+            s["range"] = "best"
+        elif rank is not None and rank >= 100 - cfg.get("favorable_percentile", 10):
+            s["range"] = "favorable"
+        else:
+            s["range"] = None
+    return s
+
+
+def conversion_alerts(data: PairData, cfg: dict, now: int, window_s: int) -> list[Alert]:
+    have, want = cfg["have"].upper(), cfg["want"].upper()
+    name = cfg.get("name") or f"{have} -> {want}"
+    lookback = cfg.get("lookback_days", 90)
+    then = now - window_s
+    eff_now = effective_series(data.pair, have, want, data.daily_as_of(now))
+    eff_then = effective_series(data.pair, have, want, data.daily_as_of(then))
+    s_now, s_then = conversion_states(eff_now, cfg), conversion_states(eff_then, cfg)
+    if not eff_now:
+        return []
+    rate = eff_now[-1]
+    rate_txt = f"1 {have} = {rate:.4f} {want}"
+
+    alerts = []
+    if s_now.get("target") and not s_then.get("target"):
+        alerts.append(Alert(data.pair, "conversion", "target", "favorable", 3,
+                            f"{name}: target reached ({rate_txt}, target {cfg['target']})"))
+    rng_now, rng_then = s_now.get("range"), s_then.get("range")
+    if rng_now == "best" and rng_then != "best":
+        alerts.append(Alert(data.pair, "conversion", "range", "favorable", 3,
+                            f"{name}: best rate in {lookback} days ({rate_txt})"))
+    elif rng_now == "favorable" and rng_then is None:
+        pct = cfg.get("favorable_percentile", 10)
+        alerts.append(Alert(data.pair, "conversion", "range", "favorable", 2,
+                            f"{name}: rate is in the best {pct}% of the last {lookback} days ({rate_txt})"))
+    return alerts
+
+
+def conversion_snapshot(data: PairData, cfg: dict, now: int) -> dict:
+    have, want = cfg["have"].upper(), cfg["want"].upper()
+    eff = effective_series(data.pair, have, want, data.daily_as_of(now))
+    lookback = cfg.get("lookback_days", 90)
+    history = eff[-lookback - 1 : -1]
+    return {
+        "name": cfg.get("name") or f"{have} -> {want}",
+        "rate": eff[-1] if eff else None,
+        "percentile": ind.percentile_rank(history, eff[-1]) if eff and history else None,
+        "lookback_low": min(history) if history else None,
+        "lookback_high": max(history) if history else None,
+        "target": cfg.get("target"),
+        "have": have,
+        "want": want,
+    }
