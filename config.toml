@@ -61,3 +61,15 @@ want = "CAD"
 lookback_days = 90
 favorable_percentile = 10
 # target = 1.45
+
+# Trade plans attached to trading alerts, for placing orders in the forex.com app.
+# Stops use the daily ATR (average true range); targets are a multiple of the stop distance.
+[trade_plan]
+atr_period = 14
+stop_atr = 1.5         # stop-loss = 1.5 x daily ATR from entry
+reward_risk = 2.0      # take-profit = 2 x the stop distance
+account_currency = "USD"
+# Optional position sizing. Set both to get a suggested trade size in units and lots
+# (forex.com: 100,000 units = 1 standard lot; minimum 1,000 units).
+# account_size = 10000
+# risk_percent = 1.0

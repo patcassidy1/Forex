@@ -8,6 +8,7 @@ from forex_agent.signals import (
     DEFAULT_TRADING,
     conversion_alerts,
     effective_series,
+    trade_plan,
     trading_alerts,
 )
 
@@ -95,6 +96,38 @@ class ConversionAlertTests(unittest.TestCase):
         self.assertIn("target", [a.rule for a in conversion_alerts(pair, cfg, now, 4 * H)])
         pair, now = make_pair("EUR/USD", closes, hourly_tail=[1.10, 1.09])
         self.assertNotIn("target", [a.rule for a in conversion_alerts(pair, cfg, now, 4 * H)])
+
+
+class TradePlanTests(unittest.TestCase):
+    def test_buy_plan_levels(self):
+        plan = trade_plan("EUR/USD", "bullish", 1.1000, 0.0080)
+        self.assertEqual(plan["side"], "buy")
+        self.assertAlmostEqual(plan["stop"], 1.0880)
+        self.assertAlmostEqual(plan["target"], 1.1240)
+        self.assertEqual((plan["stop_pips"], plan["target_pips"]), (120, 240))
+
+    def test_sell_plan_jpy_pips(self):
+        plan = trade_plan("USD/JPY", "bearish", 150.0, 1.0)
+        self.assertEqual(plan["side"], "sell")
+        self.assertGreater(plan["stop"], 150.0)
+        self.assertEqual(plan["stop_pips"], 150)
+
+    def test_position_sizing(self):
+        cfg = {"account_size": 10_000, "risk_percent": 1.0}
+        # EUR/USD: 120-pip stop, $100 risk -> 100 / 0.012 = 8,333 -> 8,000 units.
+        plan = trade_plan("EUR/USD", "bullish", 1.1, 0.008, cfg)
+        self.assertEqual(plan["units"], 8000)
+        # EUR/JPY: loss is in JPY, converted through USD/JPY.
+        plan = trade_plan("EUR/JPY", "bullish", 160.0, 1.0, cfg, {"USD/JPY": 150.0})
+        # stop 1.5 JPY/unit = 0.01 USD/unit -> 10,000 units
+        self.assertEqual(plan["units"], 10000)
+        # No conversion rate available -> no size suggested.
+        self.assertNotIn("units", trade_plan("EUR/JPY", "bullish", 160.0, 1.0, cfg, {}))
+
+    def test_atr_uses_ranges(self):
+        pair, now = make_pair("EUR/USD", [1.0] * 20)
+        pair.ranges = {d: (1.01, 0.99) for d, _ in pair.daily}
+        self.assertAlmostEqual(pair.atr(now, 14), 0.02)
 
 
 if __name__ == "__main__":

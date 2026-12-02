@@ -23,6 +23,7 @@ class Alert:
     direction: str  # "bullish" / "bearish" for the pair's base currency, or "favorable"
     strength: int  # 1 (minor) .. 3 (strong)
     message: str
+    plan: dict | None = None  # trade plan for trading alerts, see trade_plan()
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -242,3 +243,62 @@ def conversion_snapshot(data: PairData, cfg: dict, now: int) -> dict:
         "have": have,
         "want": want,
     }
+
+
+# ------------------------------------------------------------- trade plan ---
+
+DEFAULT_PLAN = {
+    "atr_period": 14,
+    "stop_atr": 1.5,      # stop-loss distance in multiples of the daily ATR
+    "reward_risk": 2.0,   # take-profit distance as a multiple of the stop distance
+    "account_currency": "USD",
+    # Optional position sizing: set both to get a suggested trade size.
+    "account_size": None,
+    "risk_percent": None,
+}
+
+
+def pip_size(pair: str) -> float:
+    return 0.01 if split_pair(pair)[1] == "JPY" else 0.0001
+
+
+def to_account_ccy(amount: float, ccy: str, account: str, prices: dict[str, float]) -> float | None:
+    """Convert `amount` of `ccy` into the account currency using available pair prices."""
+    if ccy == account:
+        return amount
+    if (p := prices.get(f"{ccy}/{account}")):
+        return amount * p
+    if (p := prices.get(f"{account}/{ccy}")):
+        return amount / p
+    return None
+
+
+def trade_plan(pair: str, direction: str, price: float, atr: float | None,
+               cfg: dict | None = None, prices: dict[str, float] | None = None) -> dict | None:
+    """Entry/stop/target for a directional idea, sized to the account if configured."""
+    c = {**DEFAULT_PLAN, **(cfg or {})}
+    if not atr or not price or direction not in ("bullish", "bearish"):
+        return None
+    side = "buy" if direction == "bullish" else "sell"
+    sign = 1 if side == "buy" else -1
+    stop_dist = c["stop_atr"] * atr
+    pip = pip_size(pair)
+    plan = {
+        "side": side,
+        "entry": price,
+        "stop": price - sign * stop_dist,
+        "target": price + sign * stop_dist * c["reward_risk"],
+        "stop_pips": round(stop_dist / pip),
+        "target_pips": round(stop_dist * c["reward_risk"] / pip),
+        "digits": 3 if pip == 0.01 else 5,
+    }
+    if c["account_size"] and c["risk_percent"]:
+        risk = c["account_size"] * c["risk_percent"] / 100
+        quote = split_pair(pair)[1]
+        loss_per_unit = to_account_ccy(stop_dist, quote, c["account_currency"].upper(), prices or {})
+        if loss_per_unit:
+            units = int(risk / loss_per_unit // 1000 * 1000)  # forex.com trades in 1,000-unit steps
+            plan["units"] = units
+            plan["lots"] = units / 100_000
+            plan["risk_amount"] = risk
+    return plan

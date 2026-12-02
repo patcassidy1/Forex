@@ -33,6 +33,7 @@ class PairData:
     hourly: list[tuple[int, float]]
     daily: list[tuple[dt.date, float]]
     tz: ZoneInfo = field(default_factory=lambda: ZoneInfo("UTC"))
+    ranges: dict[dt.date, tuple[float, float]] = field(default_factory=dict)  # date -> (high, low)
 
     def price_at(self, ts: int) -> float | None:
         times = [t for t, _ in self.hourly]
@@ -51,6 +52,22 @@ class PairData:
         if p is not None:
             closes.append(p)
         return closes
+
+    def atr(self, ts: int, n: int = 14) -> float | None:
+        """Average true range over the last n completed days before ts's day.
+        Falls back to mean absolute close-to-close change when highs/lows are missing."""
+        day = dt.datetime.fromtimestamp(ts, self.tz).date()
+        bars = [(d, c) for d, c in self.daily if d < day]
+        if len(bars) < n + 1:
+            return None
+        trs = []
+        for (_, prev_c), (d, c) in zip(bars[-n - 1 : -1], bars[-n:]):
+            if d in self.ranges:
+                hi, lo = self.ranges[d]
+                trs.append(max(hi - lo, abs(hi - prev_c), abs(lo - prev_c)))
+            else:
+                trs.append(abs(c - prev_c))
+        return sum(trs) / len(trs)
 
 
 def _get_json(url: str, timeout: float = 20, retries: int = 2) -> dict:
@@ -87,10 +104,10 @@ def _yahoo_chart(symbol: str, range_: str, interval: str) -> dict:
     raise DataError(f"Yahoo {symbol}: {'; '.join(errors)}")
 
 
-def _yahoo_series(result: dict) -> list[tuple[int, float]]:
+def _yahoo_series(result: dict, key: str = "close") -> list[tuple[int, float]]:
     ts = result.get("timestamp") or []
-    closes = ((result.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
-    return [(t, c) for t, c in zip(ts, closes) if c is not None and c > 0]
+    values = ((result.get("indicators") or {}).get("quote") or [{}])[0].get(key) or []
+    return [(t, v) for t, v in zip(ts, values) if v is not None and v > 0]
 
 
 def fetch_yahoo(pair: str) -> PairData:
@@ -114,9 +131,16 @@ def fetch_yahoo(pair: str) -> PairData:
     daily: dict[dt.date, float] = {}
     for t, c in _yahoo_series(daily_raw):
         daily[dt.datetime.fromtimestamp(t, tz).date()] = c
+    highs = dict(_yahoo_series(daily_raw, "high"))
+    lows = dict(_yahoo_series(daily_raw, "low"))
+    ranges = {
+        dt.datetime.fromtimestamp(t, tz).date(): (highs[t], lows[t])
+        for t in highs.keys() & lows.keys()
+        if highs[t] >= lows[t]
+    }
     if not hourly or len(daily) < 30:
         raise DataError(f"Yahoo {symbol}: insufficient data")
-    return PairData(pair, "yahoo", hourly, sorted(daily.items()), tz)
+    return PairData(pair, "yahoo", hourly, sorted(daily.items()), tz, ranges)
 
 
 def fetch_frankfurter(pair: str, days: int = 730) -> PairData:

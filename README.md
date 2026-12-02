@@ -54,6 +54,28 @@ and don't trigger a notification.
 The trend column in `--snapshot` scores price vs. the 50/200-day SMAs, the SMA
 cross and the hourly EMA cross, from -4 (strong downtrend) to +4.
 
+## Placing trades on forex.com
+
+Each trading alert includes a trade idea you can enter in the forex.com app:
+
+```
+[***] EUR/USD  bearish   Broke below the 20-day low (breakdown); aligned with the broader trend
+      -> SELL idea: entry ~1.08401 | stop 1.09444 (104 pips) | target 1.06316 (209 pips)
+```
+
+* **Stop-loss** = 1.5 x the 14-day ATR (average daily range) from entry, so it
+  sits outside normal day-to-day noise.
+* **Take-profit** = 2 x the stop distance (1:2 risk/reward).
+* **Size** (optional): set `account_size` and `risk_percent` under
+  `[trade_plan]` to get a suggested size in units and lots (100,000 units =
+  1 standard lot; forex.com's minimum is 1,000 units).
+
+The agent never places trades. Prices come from Yahoo Finance mid-rates, so
+re-check the live bid/ask in the app (forex.com's spread is a pip or more) and
+adjust the levels before you place the order. In the app, attach the stop and
+limit when you open the trade, or use a stop or limit entry order if price has
+moved away from the alert.
+
 ## Data
 
 * Yahoo Finance chart API: hourly (60 days) and daily (2 years) prices.

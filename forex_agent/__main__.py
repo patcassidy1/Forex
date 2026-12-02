@@ -13,11 +13,13 @@ from pathlib import Path
 
 from .data import DataError, PairData, fetch_pair, split_pair
 from .signals import (
+    DEFAULT_PLAN,
     DEFAULT_TRADING,
     Alert,
     conversion_alerts,
     conversion_snapshot,
     trading_alerts,
+    trade_plan,
     trend_bias,
 )
 from . import indicators as ind
@@ -78,6 +80,13 @@ def run(config: dict, now: int, window_hours: float) -> dict:
             "source": d.source,
         })
 
+    plan_cfg = {**DEFAULT_PLAN, **config.get("trade_plan", {})}
+    prices = {p: d.price_at(now) for p, d in data.items() if d.price_at(now)}
+    for a in alerts:
+        d = data[a.pair]
+        a.plan = trade_plan(a.pair, a.direction, prices.get(a.pair),
+                            d.atr(now, plan_cfg["atr_period"]), plan_cfg, prices)
+
     conv_snapshot = []
     for c in conversions:
         pair = conv_pairs[id(c)]
@@ -113,6 +122,16 @@ def _fmt(v, digits=4):
     return "-" if v is None else f"{v:.{digits}f}"
 
 
+def render_plan(p: dict) -> str:
+    f = lambda v: f"{v:.{p['digits']}f}"
+    txt = (f"-> {p['side'].upper()} idea: entry ~{f(p['entry'])} | stop {f(p['stop'])} "
+           f"({p['stop_pips']} pips) | target {f(p['target'])} ({p['target_pips']} pips)")
+    if "units" in p:
+        txt += (f" | size {p['units']:,} units ({p['lots']:.2f} lots) risks ~{p['risk_amount']:,.0f}"
+                if p["units"] > 0 else " | stop too wide for your risk setting")
+    return txt
+
+
 def render_text(report: dict, show_snapshot: bool) -> str:
     out = [f"Forex check {report['checked_at']} (events in the last {report['window_hours']:g}h)", ""]
     if report["alerts"]:
@@ -120,6 +139,8 @@ def render_text(report: dict, show_snapshot: bool) -> str:
         for a in report["alerts"]:
             stars = "*" * a["strength"]
             out.append(f"  [{stars:<3}] {a['pair']:<8} {a['direction']:<9} {a['message']}")
+            if a.get("plan"):
+                out.append("        " + render_plan(a["plan"]))
     else:
         out.append("No alerts.")
     if report["minor_signals"]:
