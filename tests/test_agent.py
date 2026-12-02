@@ -132,3 +132,31 @@ class TradePlanTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BacktestTests(unittest.TestCase):
+    def _bars(self, highs, lows, closes):
+        from forex_agent.backtest import Bars
+        d = [dt.date(2020, 1, 1) + dt.timedelta(days=i) for i in range(len(closes))]
+        return Bars("EUR/USD", d, list(closes), list(highs), list(lows), list(closes))
+
+    def test_stop_hit_before_target_same_day(self):
+        from forex_agent import backtest as bt
+        n = 205
+        closes = [1.0] * n
+        b = self._bars([1.0] * (n - 1) + [1.10], [1.0] * (n - 1) + [0.90], closes)
+        ind = {"atr": [0.01] * n}
+        bt.STRATEGIES["_t"] = (lambda b, ind, i: 1 if i == 203 else 0, 1.5, 2.0, 10)
+        try:
+            (t,) = bt.simulate(b, ind, "_t")
+        finally:
+            del bt.STRATEGIES["_t"]
+        self.assertEqual(t.reason, "stop")
+        self.assertLess(t.r, -1.0)  # full stop-out plus costs
+
+    def test_passes_requires_both_periods(self):
+        from forex_agent.backtest import passes
+        good = {"trades": 30, "expectancy_r": 0.2, "profit_factor": 1.5}
+        bad = {"trades": 30, "expectancy_r": -0.1, "profit_factor": 0.8}
+        self.assertTrue(passes(good, good))
+        self.assertFalse(passes(good, bad))

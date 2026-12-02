@@ -76,6 +76,30 @@ adjust the levels before you place the order. In the app, attach the stop and
 limit when you open the trade, or use a stop or limit entry order if price has
 moved away from the alert.
 
+## Backtesting
+
+```bash
+python -m forex_agent.backtest                 # every strategy x pair, ~10 years of daily data
+python -m forex_agent.backtest --strategy rsi_reversal --pair GBP/JPY
+```
+
+Each trade is measured in R (profit divided by the amount risked), after the
+spread and overnight financing. Results are split into in-sample (first 70%)
+and out-of-sample (last 30%) periods. A rule passes only if it is profitable
+in both. Random entries pass about 3 of 90 strategy-pair tests by luck, so a
+handful of passes is weak evidence.
+
+Findings as of December 2026 (2016-2026 data):
+
+* None of the textbook rules (trend pullback, breakout, golden cross, RSI and
+  Bollinger reversal) made money across pairs after costs.
+* Buying USD on dips with a small target and no stop wins about 87% of the
+  time but loses up to 13-16R on single trades. It performs the same as buying
+  USD at random times with the same exits, so the high win rate comes from the
+  payoff structure, not from timing skill.
+* Slow trend-following (3-12 month momentum, volatility-sized) lost money too,
+  in-sample and out-of-sample.
+
 ## Data
 
 * Yahoo Finance chart API: hourly (60 days) and daily (2 years) prices.
