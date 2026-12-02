@@ -213,14 +213,42 @@ def s_usd_dip_no_stop(b, ind, i):
     return 0
 
 
-# name -> (signal fn, stop in ATRs or None for no stop, reward:risk, max hold days)
+STRETCH_EXTREME = 4.0  # ATRs from the 50-day average; tested best (see README)
+STRETCH_WATCH = 3.5
+
+
+def stretch(close, sma50, atr):
+    """How far price is from its 50-day average, in multiples of the daily ATR."""
+    if sma50 is None or not atr:
+        return None
+    return (close - sma50) / atr
+
+
+def s_stretched_reversion(b, ind, i):
+    """Fade an extreme: price moves >= 4 ATR from its 50-day average (fresh crossing)."""
+    if i == 0:
+        return 0
+    z = stretch(b.close[i], ind["sma50"][i], ind["atr"][i])
+    zp = stretch(b.close[i - 1], ind["sma50"][i - 1], ind["atr"][i - 1])
+    if z is None or zp is None:
+        return 0
+    if z >= STRETCH_EXTREME > zp:
+        return -1
+    if z <= -STRETCH_EXTREME < zp:
+        return 1
+    return 0
+
+
+# name -> (signal fn, stop in ATRs or None for no stop, reward:risk or "mean", max hold days)
+# "mean" = take profit when price returns to its 50-day average.
 STRATEGIES = {
     "trend_pullback": (s_trend_pullback, 1.5, 1.5, 15),
     "breakout_trend": (s_breakout_trend, 1.5, 2.0, 30),
     "golden_cross": (s_golden_cross, 2.0, 3.0, 90),
     "rsi_reversal": (s_rsi_reversal, 1.5, 1.0, 15),
     "bollinger_reversion": (s_bollinger_reversion, 1.5, 1.0, 15),
-    "usd_dip_no_stop": (s_usd_dip_no_stop, None, 0.4, 250),  # target 0.4 x (1.5 ATR) ~ your 60-pip wins
+    "usd_dip_no_stop": (s_usd_dip_no_stop, None, 0.4, 250),
+    "stretched_reversion": (s_stretched_reversion, 1.5, "mean", 20),  # target 0.4 x (1.5 ATR) ~ your 60-pip wins
 }
 
 # ------------------------------------------------------------------ costs ---
@@ -266,9 +294,11 @@ def simulate(b: Bars, ind: dict, name: str) -> list[Trade]:
         entry = b.close[i]
         risk = (stop_atr or 1.5) * atr  # R unit; for no-stop rules, 1.5 ATR for comparability
         stop = entry - side * stop_atr * atr if stop_atr else None
-        target = entry + side * rr * risk
+        target = None if rr == "mean" else entry + side * rr * risk
         exit_px, reason, j = None, "time", i
         for j in range(i + 1, min(i + 1 + max_hold, n)):
+            if rr == "mean":
+                target = ind["sma50"][j]
             hit_stop = stop is not None and (b.low[j] <= stop if side == 1 else b.high[j] >= stop)
             hit_tgt = b.high[j] >= target if side == 1 else b.low[j] <= target
             if hit_stop:  # if both on the same day, assume the stop came first (conservative)
@@ -364,6 +394,16 @@ def run(pairs: list[str], strategies: list[str] | None = None, range_: str = "10
         "errors": {k: str(v) for k, v in errors.items()},
         "trades": [asdict(t) for t in trades_all],
     }
+
+
+def pair_history(pair: str, strategy: str = "stretched_reversion") -> dict:
+    """Track record of one strategy on one pair over ~10 years (for alert context)."""
+    b = fetch_bars(pair)
+    tr = simulate(b, indicators(b), strategy)
+    st = stats(tr)
+    st["target_hit_rate"] = (sum(t.reason == "target" for t in tr) / len(tr)) if tr else None
+    st["since"] = b.dates[0].year
+    return st
 
 
 def _safe(fn, *a):

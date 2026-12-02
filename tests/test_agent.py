@@ -160,3 +160,15 @@ class BacktestTests(unittest.TestCase):
         bad = {"trades": 30, "expectancy_r": -0.1, "profit_factor": 0.8}
         self.assertTrue(passes(good, good))
         self.assertFalse(passes(good, bad))
+
+
+class StretchTests(unittest.TestCase):
+    def test_stretch_levels(self):
+        from forex_agent.signals import DEFAULT_TRADING, stretch_state
+        daily = [1.0] * 49 + [1.05]
+        avg = sum(daily) / 50
+        self.assertEqual(stretch_state(daily, (1.05 - avg) / 4.2, DEFAULT_TRADING)[0], "extreme_high")
+        self.assertEqual(stretch_state(daily, (1.05 - avg) / 3.7, DEFAULT_TRADING)[0], "high")
+        self.assertIsNone(stretch_state(daily, (1.05 - avg) / 2.0, DEFAULT_TRADING)[0])
+        low = [1.0] * 49 + [0.95]
+        self.assertEqual(stretch_state(low, (sum(low) / 50 - 0.95) / 4.5, DEFAULT_TRADING)[0], "extreme_low")

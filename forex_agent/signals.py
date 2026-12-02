@@ -24,6 +24,7 @@ class Alert:
     strength: int  # 1 (minor) .. 3 (strong)
     message: str
     plan: dict | None = None  # trade plan for trading alerts, see trade_plan()
+    history: dict | None = None  # backtested track record of this setup on this pair
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -43,7 +44,25 @@ DEFAULT_TRADING = {
     "bollinger_k": 2.0,
     "breakout_days": 20,
     "big_move_z": 2.5,
+    "stretch_extreme": 4.0,   # ATRs from the 50-day average -> alert (backtested)
+    "stretch_watch": 3.5,     # heads-up level (minor)
 }
+
+
+def stretch_state(daily: list[float], atr: float | None, p: dict) -> tuple[str | None, float | None]:
+    avg = ind.sma(daily, 50)
+    if avg is None or not atr or not daily:
+        return None, None
+    z = (daily[-1] - avg) / atr
+    if z >= p["stretch_extreme"]:
+        return "extreme_high", z
+    if z <= -p["stretch_extreme"]:
+        return "extreme_low", z
+    if z >= p["stretch_watch"]:
+        return "high", z
+    if z <= -p["stretch_watch"]:
+        return "low", z
+    return None, z
 
 
 def trading_states(daily: list[float], hourly: list[float], p: dict) -> dict[str, str | None]:
@@ -149,6 +168,21 @@ def trading_alerts(data: PairData, now: int, window_s: int, params: dict | None 
             strength += 1
             msg += "; aligned with the broader trend"
         alerts.append(Alert(data.pair, "trading", rule, direction, min(strength, 3), msg))
+
+    # Price unusually far from its 50-day average ("out of whack").
+    atr_now, atr_then = data.atr(now), data.atr(then)
+    (st_now, z), (st_then, _) = stretch_state(d_now, atr_now, p), stretch_state(d_then, atr_then, p)
+    rank = {None: 0, "high": 1, "low": 1, "extreme_high": 2, "extreme_low": 2}
+    if st_now and rank[st_now] > rank[st_then]:
+        high = st_now.endswith("high")
+        avg = ind.sma(d_now, 50)
+        extreme = st_now.startswith("extreme")
+        word = "unusually HIGH" if high else "unusually LOW"
+        msg = (f"{word}: {abs(z):.1f}x its normal daily range {'above' if high else 'below'} its 50-day average "
+               f"({avg:.5g}); {'sell' if high else 'buy'} back toward the average"
+               + ("" if extreme else " (watch level, not yet extreme)"))
+        alerts.append(Alert(data.pair, "trading", "stretched", "bearish" if high else "bullish",
+                            3 if extreme else 1, msg))
 
     # Unusually large move inside the window, relative to recent hourly volatility.
     p_now, p_then = data.price_at(now), data.price_at(then)

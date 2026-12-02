@@ -100,6 +100,22 @@ Findings as of December 2026 (2016-2026 data):
 * Slow trend-following (3-12 month momentum, volatility-sized) lost money too,
   in-sample and out-of-sample.
 
+## "Out of whack" alerts
+
+The one rule that held up in testing: when a pair's price is **4x its normal
+daily range (ATR) away from its 50-day average**, betting on a move back toward
+the average made about +0.13R per trade over 2016-2026 (+0.04R in the
+2023-2026 test period), across 332 setups. Moderately stretched prices (2-3x)
+tended to keep going, so fading them lost money. That's why the alert waits for
+the extreme.
+
+Each alert shows:
+* the entry, a stop 1.5 ATR beyond it, and a target at the 50-day average
+* that pair's own history with the setup (how often it reached the average, average result)
+* the nightly financing for that side, from your forex.com statements
+
+Pairs at 3.5x ATR appear as a "watch level" minor signal without a notification.
+
 ## Data
 
 * Yahoo Finance chart API: hourly (60 days) and daily (2 years) prices.

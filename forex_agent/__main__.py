@@ -23,6 +23,7 @@ from .signals import (
     trend_bias,
 )
 from . import indicators as ind
+from .backtest import pair_history
 
 DISCLAIMER = "Informational signals only, not financial advice. Rules are mechanical and can be wrong."
 
@@ -82,10 +83,30 @@ def run(config: dict, now: int, window_hours: float) -> dict:
 
     plan_cfg = {**DEFAULT_PLAN, **config.get("trade_plan", {})}
     prices = {p: d.price_at(now) for p, d in data.items() if d.price_at(now)}
+    financing = {k.upper(): v for k, v in config.get("financing", {}).items()}
+    notify_rules = set(settings.get("notify_rules", ["stretched"]))
+    min_strength = settings.get("min_trading_strength", 2)
     for a in alerts:
         d = data[a.pair]
         a.plan = trade_plan(a.pair, a.direction, prices.get(a.pair),
                             d.atr(now, plan_cfg["atr_period"]), plan_cfg, prices)
+        if not a.plan:
+            continue
+        if a.rule == "stretched":
+            # Take profit when price gets back to its 50-day average.
+            avg = ind.sma(d.daily_as_of(now), 50)
+            if avg:
+                a.plan["target"] = avg
+                a.plan["target_pips"] = round(abs(avg - a.plan["entry"]) / (0.01 if a.pair.endswith("JPY") else 0.0001))
+            if a.strength >= min_strength:
+                try:
+                    a.history = pair_history(a.pair)
+                except Exception as e:  # noqa: BLE001 - history is context, not essential
+                    a.history = {"error": str(e)}
+        fin = financing.get(a.pair, {})
+        per_day = fin.get("long" if a.plan["side"] == "buy" else "short")
+        if per_day is not None:
+            a.plan["financing_per_day"] = per_day
 
     conv_snapshot = []
     for c in conversions:
@@ -95,8 +116,8 @@ def run(config: dict, now: int, window_hours: float) -> dict:
         alerts += conversion_alerts(data[pair], c, now, window_s)
         conv_snapshot.append(conversion_snapshot(data[pair], c, now))
 
-    min_strength = settings.get("min_trading_strength", 2)
-    notify = [a for a in alerts if a.category == "conversion" or a.strength >= min_strength]
+    notify = [a for a in alerts if a.category == "conversion"
+              or (a.rule in notify_rules and a.strength >= min_strength)]
     minor = [a for a in alerts if a not in notify]
     order = lambda a: (a.category != "conversion", -a.strength, a.pair)
     return {
@@ -126,6 +147,9 @@ def render_plan(p: dict) -> str:
     f = lambda v: f"{v:.{p['digits']}f}"
     txt = (f"-> {p['side'].upper()} idea: entry ~{f(p['entry'])} | stop {f(p['stop'])} "
            f"({p['stop_pips']} pips) | target {f(p['target'])} ({p['target_pips']} pips)")
+    if "financing_per_day" in p:
+        fpd = p["financing_per_day"]
+        txt += f" | financing ~{'+' if fpd >= 0 else '-'}${abs(fpd):.2f}/night per 5k units"
     if "units" in p:
         txt += (f" | size {p['units']:,} units ({p['lots']:.2f} lots) risks ~{p['risk_amount']:,.0f}"
                 if p["units"] > 0 else " | stop too wide for your risk setting")
@@ -141,6 +165,11 @@ def render_text(report: dict, show_snapshot: bool) -> str:
             out.append(f"  [{stars:<3}] {a['pair']:<8} {a['direction']:<9} {a['message']}")
             if a.get("plan"):
                 out.append("        " + render_plan(a["plan"]))
+            h = a.get("history")
+            if h and h.get("trades"):
+                out.append(f"        history on {a['pair']} since {h['since']}: {h['trades']} setups, "
+                           f"{h['target_hit_rate']:.0%} got back to the average, win rate {h['win_rate']:.0%}, "
+                           f"avg {h['expectancy_r']:+.2f}R per trade, worst {h['worst_trade_r']:+.1f}R")
     else:
         out.append("No alerts.")
     if report["minor_signals"]:

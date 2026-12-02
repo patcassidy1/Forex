@@ -5,8 +5,12 @@
 # Hours between scheduled checks. Alerts fire only for events within this window,
 # so each event is reported once. Keep it equal to the schedule interval.
 window_hours = 4
-# Trading signals below this strength (1-3) are listed as "minor" and don't
-# trigger a notification on their own. Conversion alerts always notify.
+# Trading rules that send a notification. Only "stretched" (price unusually far
+# from its 50-day average) held up in backtesting; the other rules are listed
+# as informational "minor signals". Conversion alerts always notify.
+notify_rules = ["stretched"]
+# Signals below this strength (1-3) never notify. A "stretched" alert is 3 at the
+# extreme level (4x ATR, tested) and 1 at the watch level (3.5x ATR).
 min_trading_strength = 2
 
 # Pairs watched for technical trading signals (BASE/QUOTE).
@@ -33,6 +37,8 @@ bollinger_period = 20
 bollinger_k = 2.0
 breakout_days = 20     # Donchian-style N-day high/low breakout
 big_move_z = 2.5       # alert when a window's move exceeds this many "normal" moves
+stretch_extreme = 4.0  # "out of whack": price this many daily ATRs from its 50-day average
+stretch_watch = 3.5    # heads-up level (listed, not notified)
 
 # Conversion timing: you hold `have` and need to buy `want`.
 # Alerts when the rate is unusually good versus its recent history, or hits your target.
@@ -75,3 +81,21 @@ account_currency = "USD"
 # (forex.com: 100,000 units = 1 standard lot; minimum 1,000 units).
 # account_size = 10000
 # risk_percent = 1.0
+
+# Overnight financing (carry), USD per night for a 5,000-unit position, taken from
+# your forex.com statements (Feb-Nov 2026). Negative = you pay. Only sides you have
+# actually held are listed; check the market info in the forex.com app for others.
+# Rates change with central-bank interest rates, so treat these as rough.
+[financing]
+"USD/MXN" = { long = -0.60, short = 0.15 }
+"USD/HUF" = { long = -0.56 }
+"USD/ZAR" = { long = -0.29 }
+"GBP/USD" = { long = -0.26 }
+"NZD/USD" = { long = -0.21 }
+"AUD/USD" = { long = -0.07 }
+"EUR/JPY" = { long = 0.04 }
+"USD/CAD" = { long = 0.05 }
+"USD/SEK" = { long = 0.11 }
+"USD/JPY" = { long = 0.25 }
+"GBP/JPY" = { long = 0.35 }
+"USD/CHF" = { long = 0.38 }
