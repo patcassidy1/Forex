@@ -16,6 +16,8 @@ pairs = [
   "EUR/USD", "GBP/USD", "USD/JPY", "USD/CAD", "AUD/USD", "USD/CHF",
   # Crosses
   "EUR/GBP", "EUR/JPY", "GBP/JPY",
+  # Pairs from your forex.com history
+  "USD/ZAR", "USD/SEK", "USD/MXN", "USD/HUF", "USD/NOK", "NZD/USD",
 ]
 
 # Rule parameters (defaults shown; remove a line to use the default).
