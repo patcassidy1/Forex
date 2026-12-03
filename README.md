@@ -117,7 +117,7 @@ Each alert shows:
 
 Pairs at 3.5x ATR appear as a "watch level" minor signal without a notification.
 
-`python -m forex_agent.outliers` shows every pair's move today, over 5 days and
+`python -m forex_agent.outliers` (or `--brief` for outliers only) shows every pair's move today, over 5 days and
 from its 50-day average, in multiples of its normal daily range, with that
 pair's history after similar stretches. Timing check (2006-2026, 15 pairs):
 after a pair is 3.5x stretched, it falls back one normal day's range within

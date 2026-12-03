@@ -91,14 +91,38 @@ def render(rows: list[dict]) -> str:
     return "\n".join(out)
 
 
+def is_outlier(r: dict) -> bool:
+    return abs(r["stretch"]) >= 3.5 or abs(r["day"]) >= 2 or abs(r["week"]) >= 3.5
+
+
+def render_brief(rows: list[dict]) -> str:
+    """One line per outlier, for phone notifications."""
+    rows = sorted((r for r in rows if is_outlier(r)), key=lambda r: -abs(r["stretch"]))
+    if not rows:
+        return "No outliers."
+    lines = []
+    for r in rows:
+        side = "above" if r["stretch"] > 0 else "below"
+        hist = (f"past {r['n']}: pullback bet won {r["win20"]:.0%} over 20d, avg {r["fwd20"]:+.2f}%"
+                if r["n"] else "never this stretched before")
+        lines.append(f"{r['pair']} {abs(r['stretch']):.1f}x {side} 50d avg "
+                     f"(today {r['day']:+.1f}x, 5d {r['week']:+.1f}x) | {hist}")
+    return "\n".join(lines)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--pair", action="append")
+    ap.add_argument("--brief", action="store_true", help="only outliers, one line each")
     args = ap.parse_args(argv)
     cfg = tomllib.loads((ROOT / "config.toml").read_text())
     pairs = args.pair or cfg["trading"]["pairs"]
     with ThreadPoolExecutor(6) as ex:
         rows = list(ex.map(analyze, pairs))
+    if args.brief:
+        print(f"OUTLIERS (as of {max(r['date'] for r in rows)}; x = normal daily ranges)")
+        print(render_brief(rows))
+        return
     print(f"Outlier report, prices as of {max(r['date'] for r in rows)}\n")
     print(render(rows))
 
