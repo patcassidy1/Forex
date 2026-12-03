@@ -221,6 +221,22 @@ class JournalTest(unittest.TestCase):
         self.assertEqual((j, px, status), (5, 1.0, "closed"))
 
 
+class ReviewTest(unittest.TestCase):
+    def test_adds_to_losers(self):
+        from forex_agent.review import adds_to_losers
+        t = lambda side, day, price, close=None: dict(pair="USD/MXN", side=side, open=dt.datetime(2026, 11, day),
+                                                      close=close, open_price=price)
+        a = t("sell", 2, 19.40)
+        b = t("sell", 10, 19.70)                                  # sold higher while 19.40 open: adding to a loser
+        c = t("sell", 12, 19.20)                                  # sold lower: adding to a winner, not flagged
+        d = t("sell", 1, 18.50, close=dt.datetime(2026, 11, 1, 5))  # closed before the others opened
+        self.assertEqual([x[1]["open_price"] for x in adds_to_losers([a, b, c, d])], [19.70])
+
+    def test_trading_days(self):
+        from forex_agent.review import trading_days
+        self.assertEqual(trading_days(dt.datetime(2026, 12, 4), dt.datetime(2026, 12, 7)), 1)  # Fri -> Mon
+
+
 if __name__ == "__main__":
     unittest.main()
 

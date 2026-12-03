@@ -151,6 +151,15 @@ with each trade's pips and dollars and a running total in R (multiples of the
 risk). Nothing is stored; it's recomputed from prices each run. Judge the
 strategy after about 30 trades, not 3.
 
+## Reviewing your own trades
+
+`python -m forex_agent.review DIR [--brief] [--since YYYY-MM-DD]` reads the
+forex.com monthly statement PDFs in DIR (needs `pdftotext`) and reports the
+gain after financing vs deposits, the latest month vs earlier ones, results
+by pair, and habit checks: trades held past 20 trading days (with estimated
+financing), adding to a position that's losing, and the worst point vs
+deposits. Keep the statements outside this public repo.
+
 ## Watching an open position
 
 `python -m forex_agent.position --pair EUR/USD --side buy --units 5000 --entry 1.1600 --stop 1.1500 --target 1.1850 --opened 2026-01-05`
