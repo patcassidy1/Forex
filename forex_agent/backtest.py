@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from .data import DataError, _yahoo_chart, split_pair
+from .data import DataError, _yahoo_chart, spike_mask, split_pair
 
 # ------------------------------------------------------------------ data ---
 
@@ -51,6 +51,14 @@ def fetch_bars(pair: str, range_: str = "10y") -> Bars:
     for row in rows:
         dedup[row[0]] = row
     rows = sorted(dedup.values())
+    for _ in range(3):  # repeat: alternating bad prints can hide each other
+        mask = spike_mask([r[4] for r in rows])
+        if not any(mask):
+            break
+        rows = [r for r, bad in zip(rows, mask) if not bad]
+    # Highs/lows that are bad prints far outside open/close: clamp to the body.
+    rows = [(d, o, h if h / max(o, c) < 1.05 else max(o, c), l if min(o, c) / l < 1.05 else min(o, c), c)
+            for d, o, h, l, c in rows]
     if len(rows) < 500:
         raise DataError(f"{pair}: only {len(rows)} daily bars")
     d, o, h, l, c = map(list, zip(*rows))

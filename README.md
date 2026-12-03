@@ -102,10 +102,11 @@ Findings as of December 2026 (2016-2026 data):
 
 ## "Out of whack" alerts
 
-The one rule that held up in testing: when a pair's price is **4x its normal
-daily range (ATR) away from its 50-day average**, betting on a move back toward
-the average made about +0.13R per trade over 2016-2026 (+0.04R in the
-2023-2026 test period), across 332 setups. Moderately stretched prices (2-3x)
+The best of the rules tested: when a pair's price is **4x its normal daily
+range (ATR) away from its 50-day average**, betting on a move back toward the
+average made about +0.12R per trade over 2016-2026 across 332 setups, but only
+breakeven (0.00R) in the 2023-2026 test period. Treat these alerts as "this is
+genuinely extreme", not as a proven edge. Moderately stretched prices (2-3x)
 tended to keep going, so fading them lost money. That's why the alert waits for
 the extreme.
 
@@ -115,6 +116,32 @@ Each alert shows:
 * the nightly financing for that side, from your forex.com statements
 
 Pairs at 3.5x ATR appear as a "watch level" minor signal without a notification.
+
+## Day- and week-trading pattern scan
+
+`research/fetch.py` and `research/scan.py` test timing patterns on about 2.8
+years of hourly data and 10 years of daily data, after spread (and financing
+for multi-day holds). Results as of December 2026:
+
+* **Intraday** (London-open breakout of the Asian range, first-hour momentum
+  or reversal, Asian session predicting London, buying USD in fixed time
+  windows): every pattern lost money after costs. Some have a real edge of
+  1-1.5bp before costs, but forex.com spreads cost 1.2-7bp per round trip.
+* **The dollar weakens in the New York afternoon** (17-21 UTC) against SEK,
+  NOK and CHF, consistently in both periods, but the edge after spread is
+  0.3-1.3bp a day (about 5 cents on a 5,000-unit position).
+* **Weekly**: day-of-week, month-end flows, last week predicting next week,
+  Monday gap fills and multi-day streaks all lost money or were inconsistent
+  between periods.
+
+### Data cleaning
+
+Yahoo's FX history contains bad prints, such as USD/NOK at 7.74 for one day in
+March 2020 when the real rate was about 11. `data.spike_mask` drops a price
+that jumps away from both neighbours and straight back. That applies to live
+alerts too, so a bad print can't trigger a false "out of whack" alert. Before
+this filter, fading 2-ATR days looked like +114bp a trade; with clean data it
+is +3bp and negative out-of-sample.
 
 ## Data
 

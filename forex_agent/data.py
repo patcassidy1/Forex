@@ -70,6 +70,29 @@ class PairData:
         return sum(trs) / len(trs)
 
 
+def spike_mask(closes: list[float], min_jump: float = 0.03) -> list[bool]:
+    """Flag bad prints: a price far from BOTH neighbours, in the same direction,
+    while the neighbours agree with each other. Yahoo FX data has these
+    (e.g. USD/NOK 10.78 -> 7.74 -> 11.76 in a single day). The jump must exceed
+    `min_jump` and 4x the typical move around it."""
+    import math
+    n = len(closes)
+    bad = [False] * n
+    rets = [abs(math.log(closes[i] / closes[i - 1])) for i in range(1, n)]
+    for i in range(1, n - 1):
+        a, b, c = closes[i - 1], closes[i], closes[i + 1]
+        up, down = math.log(b / a), math.log(c / b)
+        if up * down >= 0:
+            continue  # not a there-and-back move
+        window = sorted(rets[max(0, i - 21) : i - 1] + rets[i + 1 : i + 21]) or [0.0]
+        typical = window[len(window) // 2]
+        jump = min(abs(up), abs(down))
+        through = abs(math.log(c / a))
+        if jump > max(min_jump, 4 * typical) and through < 0.5 * jump:
+            bad[i] = True
+    return bad
+
+
 def _get_json(url: str, timeout: float = 20, retries: int = 2) -> dict:
     last: Exception | None = None
     for attempt in range(retries + 1):
@@ -122,6 +145,7 @@ def fetch_yahoo(pair: str) -> PairData:
 
     # A bar stamped T closes at T+1h; that is when its close is known.
     hourly = [(t + 3600, c) for t, c in _yahoo_series(hourly_raw)]
+    hourly = [x for x, bad in zip(hourly, spike_mask([c for _, c in hourly], 0.01)) if not bad]
     if hourly and market_time:
         # The final bar is still forming: its close is the live price as of market_time.
         last_t, last_c = hourly[-1]
@@ -131,6 +155,10 @@ def fetch_yahoo(pair: str) -> PairData:
     daily: dict[dt.date, float] = {}
     for t, c in _yahoo_series(daily_raw):
         daily[dt.datetime.fromtimestamp(t, tz).date()] = c
+    dates = sorted(daily)
+    for d, bad in zip(dates, spike_mask([daily[d] for d in dates])):
+        if bad:
+            del daily[d]
     highs = dict(_yahoo_series(daily_raw, "high"))
     lows = dict(_yahoo_series(daily_raw, "low"))
     ranges = {
