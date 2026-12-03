@@ -171,6 +171,24 @@ weeks, made +0.11% a trade, about the same as luck (p = 0.07), and was flat
 out-of-sample. "The crowd is all-in, so it'll reverse" doesn't work as a
 timing rule in this data.
 
+### Three hints from the swing table
+
+`python research/patterns3.py` tests three hints found in 2016-2026 data on
+the earlier years they weren't found in, after costs, against shuffled
+positions:
+
+* **Stock indices bounce the day after a down day.** This holds before and after
+  2016: buying the S&P 500 at the close after a down day made +0.05% a day
+  (p = 0.003 vs random days), and Nasdaq +0.06%. The bounce is real, but over
+  1997-2026 the strategy made 6.4%/yr (Sharpe 0.44, worst drawdown -36%)
+  versus 7.7%/yr (Sharpe 0.40, -57%) for buy-and-hold, at about 250 trades a
+  year. It's mostly a lower-exposure way to own the index, and forex.com US
+  accounts don't offer indices.
+* **Monthly reversal in EUR/JPY, GBP/JPY and EUR/GBP**: lost money before 2016
+  and was positive in only 2 of 12 other pairs. It was a fluke of 2016-2026.
+* **Monthly momentum in Bitcoin and oil**: not distinguishable from luck
+  (p = 0.37 and 0.16).
+
 ### Data cleaning
 
 Yahoo's FX history contains bad prints, such as USD/NOK at 7.74 for one day in
