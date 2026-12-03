@@ -171,12 +171,32 @@ markup (about 1.3%/yr, estimated from your statements; tested at 0.75-2.5%).
 
 * 2017-2026: +1.3%/yr at 2.9% volatility (Sharpe 0.47). Training years Sharpe
   0.32, out-of-sample (2024-2026) Sharpe 0.78. Max drawdown -5.5%.
-* This is the only approach that was positive in both periods and at every
-  cost level tested. Adding a 3-month trend filter made it worse.
-* Scaled to about 8% volatility: roughly +3.7%/yr with a 15% max drawdown and
-  a -6.8% worst month (March 2020).
-* Caveats: the sample has no 2008-style carry crash (carry portfolios lost
-  20-30% then), and US 3-month cash yields about 4.1% risk-free today.
+* **Correction (Dec 2026):** extending the test back to 2008 with the same code
+  and costs, carry lost about 2%/yr in 2008-2016 (Sharpe -0.50), mostly from
+  price moves (the 2008 crash, the 2013-2015 emerging-market selloff), and is
+  about -0.5%/yr over 2008-2026. Positive only since 2017. Treat it as
+  unproven, not as the one approach that works.
+* Caveat: US 3-month cash yields about 4.1% risk-free today.
+
+### Six strategies from currency research
+
+`python research/factors.py` (12 currencies vs USD, 2008-2026, monthly
+rebalance, spread and carry costs, out-of-sample from April 2021, compared
+with random portfolios of the same shape):
+
+| Idea | 2008-2026 | In / out of sample (Sharpe) | Verdict |
+|---|---|---|---|
+| Carry, baseline | -0.5%/yr | -0.27 / +0.39 | Loses before 2021 |
+| Carry, flat when VIX is high (monthly or daily) | -0.2%/yr | -0.26 / +0.59 | Slightly better than carry, no better than random flat months |
+| Value (5-year real exchange rate) | -0.5%/yr (from 2012) | -0.02 / -0.67 | Fails |
+| Cross-currency momentum, 3m / 12m | -1.7% / -1.4%/yr | negative both | Fails |
+| Dollar carry | -2.1%/yr, -46% drawdown | -0.04 / -0.76 | Fails |
+| Carry only after carry made money (3m) | +0.1%/yr | -0.05 / +0.38 | Small improvement, not significant |
+| Short USD on Fed announcement days | +0.07%/trade | +0.10% / -0.01% | Worked before 2021, not since |
+
+Inflation series from FRED (OECD) stop in 2024-2025 for most countries (Japan
+2021); they are extended at their last 12-month rate. Fed meeting dates are
+scraped from federalreserve.gov into `research/fomc_dates.json`.
 
 ### CFTC positioning (Commitments of Traders)
 
@@ -230,7 +250,7 @@ is +3bp and negative out-of-sample.
 
 * Yahoo Finance chart API: hourly (60 days) and daily (2 years) prices.
 * Frankfurter (ECB reference rates): daily-only fallback if Yahoo fails.
-* FRED (OECD interest rates) for carry; CFTC public reporting API for positioning research.
+* FRED (OECD interest rates, CPI) for carry and value; CFTC public reporting API for positioning research; federalreserve.gov for FOMC dates.
 
 Both are free and need no key. In Claude cloud sessions, the `forex`
 environment allows these hosts.

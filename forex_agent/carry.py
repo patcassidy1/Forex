@@ -252,8 +252,8 @@ def monthly_report(cfg: dict) -> str:
                      ". Check those central banks haven't moved rates since.")
     for w in getattr(load, "warnings", []):
         lines.append("Note: " + w)
-    lines.append("Backtest 2017-2026: about +3.7%/yr at this risk level, worst drawdown about -15%. "
-                 "No 2008-style carry crash in the sample. Not financial advice.")
+    lines.append("Backtest at forex.com costs: about -2%/yr in 2008-2016, +1.2%/yr in 2017-2026 "
+                 "(about -0.5%/yr overall). Not a proven edge. Not financial advice.")
     return "\n".join(lines)
 
 
