@@ -134,6 +134,22 @@ for multi-day holds). Results as of December 2026:
   Monday gap fills and multi-day streaks all lost money or were inconsistent
   between periods.
 
+### Carry (interest-rate differential)
+
+`research/carry.py` holds the higher-interest currency of each pair when the
+rate gap is at least 1%. It rebalances monthly with equal-volatility sizing,
+using OECD 3-month rates from FRED (lagged a month) and forex.com's financing
+markup (about 1.3%/yr, estimated from your statements; tested at 0.75-2.5%).
+
+* 2017-2026: +1.3%/yr at 2.9% volatility (Sharpe 0.47). Training years Sharpe
+  0.32, out-of-sample (2024-2026) Sharpe 0.78. Max drawdown -5.5%.
+* This is the only approach that was positive in both periods and at every
+  cost level tested. Adding a 3-month trend filter made it worse.
+* Scaled to about 8% volatility: roughly +3.7%/yr with a 15% max drawdown and
+  a -6.8% worst month (March 2020).
+* Caveats: the sample has no 2008-style carry crash (carry portfolios lost
+  20-30% then), and US 3-month cash yields about 4.1% risk-free today.
+
 ### Data cleaning
 
 Yahoo's FX history contains bad prints, such as USD/NOK at 7.74 for one day in
