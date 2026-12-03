@@ -234,6 +234,24 @@ Holding longer (`python research/mean_band_hold.py`, 2 sd trigger): allowing
 The ones that don't come back lose 9-13% on average, the typical trade first
 goes 2-4% against you, and carry costs pile up. Patience doesn't fix it.
 
+### Month-end dollar flows
+
+`python research/month_end.py` tests the documented month-end hedge
+rebalancing effect on 7 major USD pairs, 2006-2026: if US stocks beat foreign
+stocks (SPY vs EFA) month-to-date, short the dollar for the last 2-5 trading
+days of the month, otherwise buy it.
+
+* The signal is there before costs (+4 to +5bp per trade, 52% right), in line
+  with the research, but spread and financing take about the same, leaving
+  +0.3 to +0.7bp net (t = 0.0-0.2 counting each month once).
+* Requiring a bigger stock-market gap, which should strengthen the flow,
+  made it worse.
+* The dollar did weaken into month-end in 2019-2026 (-5 to -10bp), but not
+  before, and it isn't significant once the 7 pairs' shared dollar move is
+  counted once per month.
+
+Fails: a real flow, but too small for retail costs.
+
 ### CFTC positioning (Commitments of Traders)
 
 `python research/cot.py` tests whether big-trader positioning in CME currency
