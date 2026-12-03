@@ -167,28 +167,6 @@ def rates_freshness(rates: dict) -> dict[str, tuple[int, int]]:
     return {c: max(v) for c, v in rates.items() if v}
 
 
-def positions_on(pairs, rates, bars, when: dt.date, k: int, markup: float, threshold: float,
-                 vol_target: float, scale: float) -> dict[str, dict]:
-    """Target positions decided on trading day index k (date `when`), as portfolio weights."""
-    common = bars["__common__"]
-    px = bars["__px__"]
-    out = {}
-    for p in pairs:
-        b, q = split_pair(p)
-        rb, rq = rate_on(rates[b], when.year, when.month), rate_on(rates[q], when.year, when.month)
-        if rb is None or rq is None:
-            continue
-        diff = rb - rq
-        side = 1 if diff > threshold else -1 if diff < -threshold else 0
-        if not side:
-            continue
-        rets = [math.log(px[p][common[j]] / px[p][common[j - 1]]) for j in range(k - 60, k)]
-        vol = st.pstdev(rets) * math.sqrt(252) or 1e-9
-        out[p] = {"side": side, "weight": side * vol_target / vol / len(pairs) * scale,
-                  "gap": abs(diff), "net_carry": abs(diff) - markup}
-    return out
-
-
 def usd_per_base(pair: str, px_last: dict[str, float]) -> float | None:
     b, q = split_pair(pair)
     if b == "USD":
@@ -204,56 +182,80 @@ def usd_per_base(pair: str, px_last: dict[str, float]) -> float | None:
     return None
 
 
-def monthly_report(cfg: dict) -> str:
-    c = {"account_size": 3600, "target_vol": 0.08, "min_diff": 0.01, "markup": 0.015, "min_units": 1000,
-         **cfg.get("carry", {})}
-    pairs = [p.upper() for p in cfg["trading"]["pairs"]]
-    rates, bars = load(pairs)
-    daily, _ = run(pairs, rates, bars, c["markup"], c["min_diff"], False)
-    base_vol = st.pstdev([x[1] for x in daily]) * math.sqrt(252)
-    scale = c["target_vol"] / base_vol
-    common = sorted(set.intersection(*(set(b.dates) for b in bars.values())))
-    ctx = {**bars, "__common__": common, "__px__": {p: dict(zip(b.dates, b.close)) for p, b in bars.items()}}
-    k_now = len(common) - 1
-    today = common[k_now]
-    # last month's decision: first trading day of the previous month
-    prev_month = (today.year, today.month - 1) if today.month > 1 else (today.year - 1, 12)
-    k_prev = next(i for i, d in enumerate(common) if (d.year, d.month) == prev_month)
-    now = positions_on(pairs, rates, ctx, today, k_now, c["markup"], c["min_diff"], 0.10, scale)
-    before = positions_on(pairs, rates, ctx, common[k_prev], k_prev, c["markup"], c["min_diff"], 0.10, scale)
-    px_last = {p: b.close[-1] for p, b in bars.items()}
+def _nightly(pair: str, net: float, px_last: dict[str, float], units: int = 5000) -> float | None:
+    """USD per night for `units` of the pair's base currency earning `net` per year."""
+    upb = usd_per_base(pair, px_last)
+    return units * upb * net / 365 if upb else None
 
-    lines = [f"Carry positions for {today:%B %Y} (account ${c['account_size']:,}, ~{c['target_vol']:.0%} target volatility)", ""]
+
+def monthly_report(cfg: dict) -> str:
+    """Information-only: which side of each pair earns or pays overnight financing."""
+    c = {"markup": 0.015, **cfg.get("carry", {})}
+    pairs = [p.upper() for p in cfg["trading"]["pairs"]]
+    ccys = sorted({x for p in pairs for x in split_pair(p)})
+    rates, warnings = load_rates(ccys)
+    from .data import fetch_pair
+    with ThreadPoolExecutor(6) as ex:
+        px_last = dict(zip(pairs, ex.map(lambda p: fetch_pair(p).hourly[-1][1], pairs)))
+    statements = {k.upper(): v for k, v in cfg.get("financing", {}).items()}
+    today = dt.date.today()
+    m = c["markup"]
+
+    def sides(lag):
+        out = {}
+        for p in pairs:
+            b, q = split_pair(p)
+            rb, rq = rate_on(rates[b], today.year, today.month, lag), rate_on(rates[q], today.year, today.month, lag)
+            if rb is None or rq is None:
+                continue
+            gap = rb - rq
+            long_net, short_net = gap - m, -gap - m
+            earn = "BUY" if long_net > 0 else "SELL" if short_net > 0 else None
+            out[p] = {"gap": gap, "long": long_net, "short": short_net, "earn": earn, "rb": rb, "rq": rq}
+        return out
+
+    now, before = sides(0), sides(1)
+    lines = [f"Overnight financing guide for {today:%B %Y} (information only, not a trading plan)",
+             "Per 5,000 units per night, after forex.com's ~1.5%/yr markup. [brackets] = your statements.", ""]
     changes = []
     for p in pairs:
         n, o = now.get(p), before.get(p)
-        if n and (not o or o["side"] != n["side"]):
-            changes.append(f"  {'FLIP to' if o else 'OPEN'} {'BUY' if n['side'] > 0 else 'SELL'} {p}")
-        elif o and not n:
-            changes.append(f"  CLOSE {p} (rate gap now under {c['min_diff']:.0%})")
+        if n and o and n["earn"] != o["earn"]:
+            was = f"{o['earn']} earned" if o["earn"] else "both sides cost"
+            is_ = f"{n['earn']} earns" if n["earn"] else "both sides cost"
+            changes.append(f"  {p}: {was} -> now {is_}")
     lines += ["Changes since last month:"] + (changes or ["  none"]) + [""]
-    lines.append("Hold now:")
-    total_carry = 0.0
-    for p, v in sorted(now.items(), key=lambda kv: -kv[1]["gap"]):
-        upb = usd_per_base(p, px_last)
-        units = abs(v["weight"]) * c["account_size"] / upb if upb else None
-        rounded = max(c["min_units"], round(units / 1000) * 1000) if units else None
-        nightly = rounded * upb * v["net_carry"] / 365 if rounded else 0.0
-        total_carry += nightly
-        note = "" if not units or units >= c["min_units"] * 0.75 else f" (model size {units:,.0f}; rounded up to the minimum)"
-        lines.append(f"  {'BUY ' if v['side'] > 0 else 'SELL'} {p:8} {rounded:>6,} units  rate gap {v['gap']:.1%}, "
-                     f"after markup ~{'+' if nightly >= 0 else '-'}${abs(nightly):.2f}/night{note}")
-    lines.append(f"\nEstimated net financing on all positions: {'+' if total_carry >= 0 else '-'}${abs(total_carry):.2f}/night "
-                 f"(~${total_carry * 365:,.0f}/yr), before price moves.")
-    stale = [f"{ccy} {y}-{m:02d}" for ccy, (y, m) in rates_freshness(rates).items()
-             if (today.year - y) * 12 + today.month - m > 3]
+
+    def stmt(p, side):
+        v = statements.get(p, {}).get("long" if side == "BUY" else "short")
+        return f" [{'+' if v >= 0 else '-'}${abs(v):.2f}]" if v is not None else ""
+
+    earners = sorted((v for v in now.items() if v[1]["earn"]), key=lambda kv: -max(kv[1]["long"], kv[1]["short"]))
+    lines.append("Earns you interest (the other side costs more):")
+    for p, v in earners:
+        side = v["earn"]
+        net = v["long"] if side == "BUY" else v["short"]
+        other = v["short"] if side == "BUY" else v["long"]
+        e, o = _nightly(p, net, px_last), _nightly(p, other, px_last)
+        lines.append(f"  {side:4} {p:8} +${e:.2f}{stmt(p, side)} | other side -${abs(o):.2f}"
+                     f"{stmt(p, 'SELL' if side == 'BUY' else 'BUY')}  (rate gap {abs(v['gap']):.1%})")
+    costly = [(p, v) for p, v in now.items() if not v["earn"]]
+    if costly:
+        lines += ["", "Costs you either way (gap smaller than the markup):"]
+        for p, v in costly:
+            lb, sb = _nightly(p, v["long"], px_last), _nightly(p, v["short"], px_last)
+            lines.append(f"  {p:8} buy -${abs(lb):.2f}{stmt(p, 'BUY')} | sell -${abs(sb):.2f}{stmt(p, 'SELL')}")
+
+    stale = [f"{ccy} {y}-{mo:02d}" for ccy, (y, mo) in rates_freshness(rates).items()
+             if (today.year - y) * 12 + today.month - mo > 3]
+    lines.append("")
     if stale:
         lines.append("Stale rate data (latest month on FRED): " + ", ".join(stale) +
-                     ". Check those central banks haven't moved rates since.")
-    for w in getattr(load, "warnings", []):
+                     ". Those pairs' figures may be off; check the app's financing rates.")
+    for w in warnings:
         lines.append("Note: " + w)
-    lines.append("Backtest at forex.com costs: about -2%/yr in 2008-2016, +1.2%/yr in 2017-2026 "
-                 "(about -0.5%/yr overall). Not a proven edge. Not financial advice.")
+    lines.append("Use this to avoid paying financing on trades you'd make anyway. Carry as a strategy lost "
+                 "~2%/yr in 2008-2016 at forex.com costs, so it is not a reason to trade by itself.")
     return "\n".join(lines)
 
 

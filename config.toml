@@ -102,11 +102,7 @@ account_currency = "USD"
 "GBP/JPY" = { long = 0.35 }
 "USD/CHF" = { long = 0.38 }
 
-# Monthly carry alert: hold the higher-interest currency where the rate gap is
-# at least min_diff. Sized so the whole carry book runs at about target_vol.
+# Monthly financing guide (information only): which side of each pair earns
+# or pays overnight interest after forex.com's markup.
 [carry]
-account_size = 3600
-target_vol = 0.08
-min_diff = 0.01
 markup = 0.015       # forex.com financing markup, estimated from your statements
-min_units = 1000     # forex.com minimum trade size
