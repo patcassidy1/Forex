@@ -46,6 +46,7 @@ DEFAULT_TRADING = {
     "big_move_z": 2.5,
     "stretch_extreme": 4.0,   # ATRs from the 50-day average -> alert (backtested)
     "stretch_watch": 3.5,     # heads-up level (minor)
+    "big_week_z": 3.0,        # 5-day move vs 3-year normal 5-day swing -> fade it (backtested)
 }
 
 
@@ -63,6 +64,17 @@ def stretch_state(daily: list[float], atr: float | None, p: dict) -> tuple[str |
     if z <= -p["stretch_watch"]:
         return "low", z
     return None, z
+
+
+def week_z(daily: list[float], lookback: int = 756) -> float | None:
+    """5-day move in units of the normal 5-day swing (3-year daily std x sqrt(5))."""
+    if len(daily) < lookback + 7:
+        return None
+    rets = ind.log_returns(daily[-lookback - 6 : -5])
+    sd = ind.stdev(rets)
+    if not sd:
+        return None
+    return math.log(daily[-1] / daily[-6]) / (sd * math.sqrt(5))
 
 
 def trading_states(daily: list[float], hourly: list[float], p: dict) -> dict[str, str | None]:
@@ -183,6 +195,18 @@ def trading_alerts(data: PairData, now: int, window_s: int, params: dict | None 
                + ("" if extreme else " (watch level, not yet extreme)"))
         alerts.append(Alert(data.pair, "trading", "stretched", "bearish" if high else "bullish",
                             3 if extreme else 1, msg))
+
+    # Unusually big week: fade a 5-day move of >= 3x its normal 5-day swing.
+    zw_now, zw_then = week_z(d_now), week_z(d_then)
+    if zw_now is not None and abs(zw_now) >= p["big_week_z"] and not (
+            zw_then is not None and abs(zw_then) >= p["big_week_z"] and zw_then * zw_now > 0):
+        up = zw_now > 0
+        move = (d_now[-1] / d_now[-6] - 1) * 100
+        alerts.append(Alert(
+            data.pair, "trading", "big_week", "bearish" if up else "bullish", 3,
+            f"BIG WEEK: {move:+.2f}% in 5 days ({abs(zw_now):.1f}x its normal 5-day swing); "
+            f"{'sell' if up else 'buy'} to fade it, hold 5 trading days",
+        ))
 
     # Unusually large move inside the window, relative to recent hourly volatility.
     p_now, p_then = data.price_at(now), data.price_at(then)

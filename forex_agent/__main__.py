@@ -24,6 +24,10 @@ from .signals import (
 )
 from . import indicators as ind
 from .backtest import pair_history
+from .signals import pip_size
+
+BIG_WEEK_HISTORY = ("backtest 2010-2026, 15 pairs: 185 setups, +0.41% avg per trade after costs with this stop "
+                    "(+0.42% before Oct 2021, +0.39% after); worst -4.7% (Mar 2020). Weaker on 4x+ weeks.")
 
 DISCLAIMER = "Informational signals only, not financial advice. Rules are mechanical and can be wrong."
 
@@ -88,8 +92,9 @@ def run(config: dict, now: int, window_hours: float) -> dict:
     min_strength = settings.get("min_trading_strength", 2)
     for a in alerts:
         d = data[a.pair]
+        cfg = {**plan_cfg, "stop_atr": 2.0} if a.rule == "big_week" else plan_cfg
         a.plan = trade_plan(a.pair, a.direction, prices.get(a.pair),
-                            d.atr(now, plan_cfg["atr_period"]), plan_cfg, prices)
+                            d.atr(now, plan_cfg["atr_period"]), cfg, prices)
         if not a.plan:
             continue
         if a.rule == "stretched":
@@ -97,12 +102,17 @@ def run(config: dict, now: int, window_hours: float) -> dict:
             avg = ind.sma(d.daily_as_of(now), 50)
             if avg:
                 a.plan["target"] = avg
-                a.plan["target_pips"] = round(abs(avg - a.plan["entry"]) / (0.01 if a.pair.endswith("JPY") else 0.0001))
+                a.plan["target_pips"] = round(abs(avg - a.plan["entry"]) / pip_size(a.pair))
             if a.strength >= min_strength:
                 try:
                     a.history = pair_history(a.pair)
                 except Exception as e:  # noqa: BLE001 - history is context, not essential
                     a.history = {"error": str(e)}
+        if a.rule == "big_week":
+            # Tested exit: close after 5 trading days; 2x ATR stop for crash protection.
+            a.plan["target"] = None
+            a.plan["exit"] = "close after 5 trading days"
+            a.history = {"note": BIG_WEEK_HISTORY}
         fin = financing.get(a.pair, {})
         per_day = fin.get("long" if a.plan["side"] == "buy" else "short")
         if per_day is not None:
@@ -145,8 +155,11 @@ def _fmt(v, digits=4):
 
 def render_plan(p: dict) -> str:
     f = lambda v: f"{v:.{p['digits']}f}"
-    txt = (f"-> {p['side'].upper()} idea: entry ~{f(p['entry'])} | stop {f(p['stop'])} "
-           f"({p['stop_pips']} pips) | target {f(p['target'])} ({p['target_pips']} pips)")
+    txt = f"-> {p['side'].upper()} idea: entry ~{f(p['entry'])} | stop {f(p['stop'])} ({p['stop_pips']} pips)"
+    if p.get("target") is not None:
+        txt += f" | target {f(p['target'])} ({p['target_pips']} pips)"
+    if p.get("exit"):
+        txt += f" | exit: {p['exit']}"
     if "financing_per_day" in p:
         fpd = p["financing_per_day"]
         txt += f" | financing ~{'+' if fpd >= 0 else '-'}${abs(fpd):.2f}/night per 5k units"
@@ -166,6 +179,8 @@ def render_text(report: dict, show_snapshot: bool) -> str:
             if a.get("plan"):
                 out.append("        " + render_plan(a["plan"]))
             h = a.get("history")
+            if h and h.get("note"):
+                out.append(f"        {h['note']}")
             if h and h.get("trades"):
                 out.append(f"        history on {a['pair']} since {h['since']}: {h['trades']} setups, "
                            f"{h['target_hit_rate']:.0%} got back to the average, win rate {h['win_rate']:.0%}, "

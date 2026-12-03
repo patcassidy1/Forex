@@ -137,7 +137,7 @@ def fetch_yahoo(pair: str) -> PairData:
     base, quote = split_pair(pair)
     symbol = f"{base}{quote}=X"
     hourly_raw = _yahoo_chart(symbol, "60d", "1h")
-    daily_raw = _yahoo_chart(symbol, "2y", "1d")
+    daily_raw = _yahoo_chart(symbol, "5y", "1d")  # 3-year vol baseline for big_week
 
     meta = hourly_raw.get("meta", {})
     tz = ZoneInfo(meta.get("exchangeTimezoneName") or "UTC")

@@ -5,10 +5,11 @@
 # Hours between scheduled checks. Alerts fire only for events within this window,
 # so each event is reported once. Keep it equal to the schedule interval.
 window_hours = 4
-# Trading rules that send a notification. Only "stretched" (price unusually far
-# from its 50-day average) held up in backtesting; the other rules are listed
-# as informational "minor signals". Conversion alerts always notify.
-notify_rules = ["stretched"]
+# Trading rules that send a notification: "stretched" (price unusually far from
+# its 50-day average) and "big_week" (5-day move >= 3x its normal 5-day swing,
+# faded for 5 days). Other rules are informational "minor signals".
+# Conversion alerts always notify.
+notify_rules = ["stretched", "big_week"]
 # Signals below this strength (1-3) never notify. A "stretched" alert is 3 at the
 # extreme level (4x ATR, tested) and 1 at the watch level (3.5x ATR).
 min_trading_strength = 2
@@ -39,6 +40,7 @@ breakout_days = 20     # Donchian-style N-day high/low breakout
 big_move_z = 2.5       # alert when a window's move exceeds this many "normal" moves
 stretch_extreme = 4.0  # "out of whack": price this many daily ATRs from its 50-day average
 stretch_watch = 3.5    # heads-up level (listed, not notified)
+big_week_z = 3.0       # fade a 5-day move this many times its normal 5-day swing (3-year baseline)
 
 # Conversion timing: you hold `have` and need to buy `want`.
 # Alerts when the rate is unusually good versus its recent history, or hits your target.

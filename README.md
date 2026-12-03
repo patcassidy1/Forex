@@ -125,6 +125,26 @@ after a pair is 3.5x stretched, it falls back one normal day's range within
 day. Half the time it first goes another normal day further. A big run doesn't
 predict when the pullback comes.
 
+## Big-week alert
+
+`research/week_fade.py`: when a pair moves at least 3x its normal 5-day swing
+(3-year volatility baseline) in 5 trading days, betting on a pullback for the
+next 5 trading days made +0.35% a trade after spread and carry over 2010-2026
+(185 setups, one per episode): +0.26% in-sample, +0.47% out-of-sample,
+positive in 11 of 15 pairs, and random entries never matched it in 500 runs.
+With a 2x ATR stop: +0.41% a trade, worst -4.7% (instead of -10.6% in March
+2020). Caveats: the threshold was picked after a first look at the data; 4x+
+weeks did worse (-0.36%); about 9 setups a year across all pairs, bunched in
+turbulent years (2015, 2016, 2020, 2022). The agent alerts on it as
+"BIG WEEK" with a 2x ATR stop and a 5-day time exit.
+
+## Watching an open position
+
+`python -m forex_agent.position --pair GBP/USD --side buy --units 10000 --entry 1.2965 --stop 1.2860 --target 1.3250 --opened 2026-12-03`
+prints a status (OK, NEAR STOP, NEAR TARGET, STOP HIT?, TARGET HIT?, TIME
+LIMIT SOON/REACHED), P&L, distances and the time-exit date. Position details
+go on the command line (e.g. in the scheduled task), not in this public repo.
+
 ## Day- and week-trading pattern scan
 
 `research/fetch.py` and `research/scan.py` test timing patterns on about 2.8

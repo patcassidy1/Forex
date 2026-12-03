@@ -139,6 +139,32 @@ class PipSizeTest(unittest.TestCase):
         self.assertEqual(pip_size("USD/SEK"), 0.0001)
 
 
+class BigWeekTest(unittest.TestCase):
+    def test_week_z(self):
+        import math, random
+        from forex_agent.signals import week_z
+        rng = random.Random(1)
+        px = [1.0]
+        for _ in range(800):
+            px.append(px[-1] * math.exp(rng.gauss(0, 0.005)))
+        self.assertLess(abs(week_z(px)), 3)
+        jumped = px[:-1] + [px[-6] * math.exp(0.005 * math.sqrt(5) * 4)]
+        self.assertGreater(week_z(jumped), 3)
+        self.assertIsNone(week_z(px[:100]))
+
+
+class PositionHelpersTest(unittest.TestCase):
+    def test_trading_days_and_pnl(self):
+        import datetime as dt
+        from forex_agent.position import add_trading_days, trading_days_between, usd_pnl
+        fri = dt.date(2026, 12, 4)
+        self.assertEqual(add_trading_days(fri, 1), dt.date(2026, 12, 7))
+        self.assertEqual(trading_days_between(fri, dt.date(2026, 12, 7)), 1)
+        self.assertAlmostEqual(usd_pnl("GBP/USD", 10000, 0.0105, 1.29), 105.0)
+        self.assertAlmostEqual(usd_pnl("USD/JPY", 10000, 1.0, 160.0), 62.5)
+        self.assertIsNone(usd_pnl("EUR/GBP", 10000, 0.001, 0.83))
+
+
 if __name__ == "__main__":
     unittest.main()
 
