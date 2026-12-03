@@ -198,6 +198,23 @@ Inflation series from FRED (OECD) stop in 2024-2025 for most countries (Japan
 2021); they are extended at their last 12-month rate. Fed meeting dates are
 scraped from federalreserve.gov into `research/fomc_dates.json`.
 
+### Band around the 6-month average
+
+`python research/mean_band.py`: buy when price is K standard deviations below
+its 6-month average, sell when above, exit back at the average (or after 40
+days). Tested on 15 pairs, 2009-2026, after spread and carry, with and without
+a "steady pair" filter (only when the prior 6 months were range-bound).
+
+| Trigger | Trades | Net per trade | Out-of-sample | Random entries do as well |
+|---|---|---|---|---|
+| 1.5 sd | 1154 | -0.05% | +0.09% | 44% of the time |
+| 2.0 sd | 757 | -0.01% | +0.24% | 24% |
+| 2.0 sd, steady pairs only | 256 | +0.16% | +0.06% | 12% |
+| 2.5 sd | 424 | -0.12% | +0.36% | 60% |
+
+None passes. Price got back to its average only about half the time; the rest
+it kept drifting. The steady filter helped a little but not reliably.
+
 ### CFTC positioning (Commitments of Traders)
 
 `python research/cot.py` tests whether big-trader positioning in CME currency
