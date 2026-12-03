@@ -136,7 +136,7 @@ for multi-day holds). Results as of December 2026:
 
 ### Carry (interest-rate differential)
 
-`research/carry.py` holds the higher-interest currency of each pair when the
+`python -m forex_agent.carry` prints this month's positions; `research/carry_sweep.py` reruns the backtest. The strategy holds the higher-interest currency of each pair when the
 rate gap is at least 1%. It rebalances monthly with equal-volatility sizing,
 using OECD 3-month rates from FRED (lagged a month) and forex.com's financing
 markup (about 1.3%/yr, estimated from your statements; tested at 0.75-2.5%).
