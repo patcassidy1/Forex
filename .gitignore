@@ -1,3 +1,4 @@
 __pycache__/
 *.pyc
 .venv/
+research/cot_cache.json

@@ -150,6 +150,27 @@ markup (about 1.3%/yr, estimated from your statements; tested at 0.75-2.5%).
 * Caveats: the sample has no 2008-style carry crash (carry portfolios lost
   20-30% then), and US 3-month cash yields about 4.1% risk-free today.
 
+### CFTC positioning (Commitments of Traders)
+
+`python research/cot.py` tests whether big-trader positioning in CME currency
+futures predicts moves, for 9 currencies (EUR, GBP, JPY, CAD, AUD, CHF, NZD,
+MXN, ZAR) from 2009 to 2026. Three groups are tested:
+speculators (legacy non-commercials), leveraged funds and asset managers.
+Positioning is net long / open interest, ranked against the prior 3 years.
+Trades enter the Monday after the Friday release and pay spread and carry.
+
+| Rule | Result |
+|---|---|
+| Fade extreme positioning (top/bottom 10%), hold 4, 8 or 13 weeks | Lost money or flat; no better than random entries |
+| Follow extreme positioning | Lost money |
+| Follow the 4-week change in positioning, hold 1 or 4 weeks | Lost money |
+
+None of the 24 rule/group/hold combinations was positive in both periods and
+better than random entries. The best one, fading leveraged funds for 4
+weeks, made +0.11% a trade, about the same as luck (p = 0.07), and was flat
+out-of-sample. "The crowd is all-in, so it'll reverse" doesn't work as a
+timing rule in this data.
+
 ### Data cleaning
 
 Yahoo's FX history contains bad prints, such as USD/NOK at 7.74 for one day in
@@ -163,6 +184,7 @@ is +3bp and negative out-of-sample.
 
 * Yahoo Finance chart API: hourly (60 days) and daily (2 years) prices.
 * Frankfurter (ECB reference rates): daily-only fallback if Yahoo fails.
+* FRED (OECD interest rates) for carry; CFTC public reporting API for positioning research.
 
 Both are free and need no key. In Claude cloud sessions, the `forex`
 environment allows these hosts.
