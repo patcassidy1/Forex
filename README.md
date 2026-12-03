@@ -138,6 +138,19 @@ weeks did worse (-0.36%); about 9 setups a year across all pairs, bunched in
 turbulent years (2015, 2016, 2020, 2022). The agent alerts on it as
 "BIG WEEK" with a 2x ATR stop and a 5-day time exit.
 
+### Sizing and the paper-trade log
+
+`python -m forex_agent --risk-usd 100` sizes every trade idea to lose about
+$100 if the stop is hit, in forex.com's 1,000-unit steps (a stop too wide even
+for 1,000 units says so). Crosses are converted to USD with the watched pairs.
+
+`python -m forex_agent.journal --since 2026-01-01 --risk-usd 100` rebuilds a
+paper-trade log of every big-week signal since that date, taken exactly by the
+rules (entry at the day's close, 2x ATR stop, close after 5 trading days),
+with each trade's pips and dollars and a running total in R (multiples of the
+risk). Nothing is stored; it's recomputed from prices each run. Judge the
+strategy after about 30 trades, not 3.
+
 ## Watching an open position
 
 `python -m forex_agent.position --pair EUR/USD --side buy --units 5000 --entry 1.1600 --stop 1.1500 --target 1.1850 --opened 2026-01-05`

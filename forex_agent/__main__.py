@@ -164,8 +164,10 @@ def render_plan(p: dict) -> str:
         fpd = p["financing_per_day"]
         txt += f" | financing ~{'+' if fpd >= 0 else '-'}${abs(fpd):.2f}/night per 5k units"
     if "units" in p:
-        txt += (f" | size {p['units']:,} units ({p['lots']:.2f} lots) risks ~{p['risk_amount']:,.0f}"
-                if p["units"] > 0 else " | stop too wide for your risk setting")
+        txt += (f" | size {p['units']:,} units risks ~${p['units'] * p['min_lot_risk'] / 1000:,.0f}"
+                if p["units"] > 0 else
+                f" | stop too wide for ${p['risk_amount']:,.0f} risk (1,000 units, the minimum, risks "
+                f"~${p['min_lot_risk']:,.0f}); skip it")
     return txt
 
 
@@ -217,9 +219,12 @@ def main(argv=None) -> int:
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
     ap.add_argument("--snapshot", action="store_true", help="also show current levels for every pair")
     ap.add_argument("--now", help="evaluate as of this UTC time (ISO 8601) instead of now")
+    ap.add_argument("--risk-usd", type=float, help="size trade ideas to lose about this much at the stop")
     args = ap.parse_args(argv)
 
     config = load_config(args.config)
+    if args.risk_usd:
+        config.setdefault("trade_plan", {})["risk_amount"] = args.risk_usd
     window = args.window_hours or config.get("settings", {}).get("window_hours", 4)
     now = int(dt.datetime.fromisoformat(args.now).replace(tzinfo=dt.timezone.utc).timestamp()) if args.now else int(time.time())
     report = run(config, now, window)

@@ -313,6 +313,7 @@ DEFAULT_PLAN = {
     # Optional position sizing: set both to get a suggested trade size.
     "account_size": None,
     "risk_percent": None,
+    "risk_amount": None,  # or a fixed amount (account currency) to lose if the stop is hit
 }
 
 
@@ -351,8 +352,9 @@ def trade_plan(pair: str, direction: str, price: float, atr: float | None,
         "target_pips": round(stop_dist * c["reward_risk"] / pip),
         "digits": 3 if pip == 0.01 else 5,
     }
-    if c["account_size"] and c["risk_percent"]:
-        risk = c["account_size"] * c["risk_percent"] / 100
+    risk = c["risk_amount"] or (c["account_size"] * c["risk_percent"] / 100
+                                if c["account_size"] and c["risk_percent"] else None)
+    if risk:
         quote = split_pair(pair)[1]
         loss_per_unit = to_account_ccy(stop_dist, quote, c["account_currency"].upper(), prices or {})
         if loss_per_unit:
@@ -360,4 +362,5 @@ def trade_plan(pair: str, direction: str, price: float, atr: float | None,
             plan["units"] = units
             plan["lots"] = units / 100_000
             plan["risk_amount"] = risk
+            plan["min_lot_risk"] = 1000 * loss_per_unit       # risk of the 1,000-unit minimum
     return plan

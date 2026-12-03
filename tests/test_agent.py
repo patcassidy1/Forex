@@ -190,6 +190,37 @@ class NewsCalendarTest(unittest.TestCase):
             news._get = orig
 
 
+class FixedRiskSizingTest(unittest.TestCase):
+    def test_usd_quote_and_base(self):
+        # GBP/USD, 2x ATR of 0.0080 -> 160-pip stop; $50 / $0.016 per unit = 3,125 -> 3,000 units
+        p = trade_plan("GBP/USD", "bullish", 1.30, 0.0080, {"stop_atr": 2.0, "risk_amount": 50})
+        self.assertEqual(p["units"], 3000)
+        self.assertAlmostEqual(p["min_lot_risk"], 16.0)
+        # USD/JPY at 150, stop 3 yen -> $0.02 per unit -> 2,000 units
+        p = trade_plan("USD/JPY", "bearish", 150.0, 1.5, {"stop_atr": 2.0, "risk_amount": 50}, {"USD/JPY": 150.0})
+        self.assertEqual(p["units"], 2000)
+
+    def test_too_wide(self):
+        p = trade_plan("GBP/USD", "bullish", 1.30, 0.04, {"stop_atr": 2.0, "risk_amount": 50})
+        self.assertEqual(p["units"], 0)
+        self.assertAlmostEqual(p["min_lot_risk"], 80.0)
+
+
+class JournalTest(unittest.TestCase):
+    def test_trade_stop_and_time_exit(self):
+        from forex_agent import journal
+        from forex_agent.backtest import Bars
+        d = [dt.date(2026, 1, 1) + dt.timedelta(days=k) for k in range(8)]
+        # sell signal at i=0 (z>0): stop above entry; day 2 high touches it
+        b = Bars("EUR/USD", d, [1.0] * 8, [1.0, 1.0, 1.03, 1.0, 1.0, 1.0, 1.0, 1.0], [0.99] * 8,
+                 [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.98, 1.0])
+        side, entry, stop, j, px, status = journal.trade(b, 0, 3.5, 0.01)
+        self.assertEqual((side, stop, j, status), (-1, 1.02, 2, "stopped"))
+        b.high[2] = 1.0
+        side, entry, stop, j, px, status = journal.trade(b, 0, 3.5, 0.01)
+        self.assertEqual((j, px, status), (5, 1.0, "closed"))
+
+
 if __name__ == "__main__":
     unittest.main()
 
