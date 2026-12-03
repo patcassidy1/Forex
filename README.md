@@ -237,6 +237,28 @@ positions:
 * **Monthly momentum in Bitcoin and oil**: not distinguishable from luck
   (p = 0.37 and 0.16).
 
+### How news moves prices
+
+`python research/news.py` uses exact release times (FRED's release calendar
+for the US jobs report, CPI and retail sales at 8:30 ET; federalreserve.gov
+for Fed decisions at 14:00 ET) and about 2 years of hourly prices (Yahoo's
+limit), 91 events. With no forecasts, the release-hour move itself shows which
+way the news surprised.
+
+* Size: the release hour moves the dollar 2.8x a normal hour for the jobs
+  report, 2.4x for CPI and 6.7x for Fed decisions. Retail sales barely
+  registers.
+* After the first hour, 2024-2026 shows mild follow-through (all events +14bp
+  over 3 days, t = 1.9; Fed decisions +7bp after 4 hours, t = 2.1), but with
+  only about 22 events per type.
+* Checked on 20 years of daily data (153 Fed decisions, 2007-2026): no
+  follow-through at 1, 3 or 5 days (+1.5bp, +0.1bp, -1.4bp). The recent hourly
+  result is most likely luck.
+
+So news releases are when big moves happen, but the direction after the first
+reaction isn't predictable from price alone. Testing whether the size of the
+surprise matters needs historical forecasts (consensus) data.
+
 ### Data cleaning
 
 Yahoo's FX history contains bad prints, such as USD/NOK at 7.74 for one day in
