@@ -1,7 +1,7 @@
 """Watch an open position: distance to stop/target, P&L, and time limit.
 
-    python -m forex_agent.position --pair GBP/USD --side buy --units 10000 \\
-        --entry 1.2965 --stop 1.2860 --target 1.3250 --opened 2026-12-03 --max-days 20
+    python -m forex_agent.position --pair EUR/USD --side buy --units 5000 \\
+        --entry 1.1600 --stop 1.1500 --target 1.1850 --opened 2026-01-05 --max-days 20
 
 Position details are passed on the command line (e.g. from the scheduled
 task's prompt), so nothing about your account is stored in this repository.

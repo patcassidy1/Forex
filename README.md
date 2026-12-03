@@ -140,7 +140,7 @@ turbulent years (2015, 2016, 2020, 2022). The agent alerts on it as
 
 ## Watching an open position
 
-`python -m forex_agent.position --pair GBP/USD --side buy --units 10000 --entry 1.2965 --stop 1.2860 --target 1.3250 --opened 2026-12-03`
+`python -m forex_agent.position --pair EUR/USD --side buy --units 5000 --entry 1.1600 --stop 1.1500 --target 1.1850 --opened 2026-01-05`
 prints a status (OK, NEAR STOP, NEAR TARGET, STOP HIT?, TARGET HIT?, TIME
 LIMIT SOON/REACHED), P&L, distances and the time-exit date. Position details
 go on the command line (e.g. in the scheduled task), not in this public repo.
@@ -258,6 +258,13 @@ way the news surprised.
 So news releases are when big moves happen, but the direction after the first
 reaction isn't predictable from price alone. Testing whether the size of the
 surprise matters needs historical forecasts (consensus) data.
+
+**News-ahead warning.** `python -m forex_agent.news --hours 48 --pair EUR/USD
+--stop 1.1500` lists the jobs report, CPI and Fed decisions in the window,
+with the typical first-hour move for each pair in pips (from the study above),
+the 2-3x range for a big surprise, and whether that could reach your stop.
+It's a risk heads-up, not a trade signal: the scheduled check warns on the run
+before each release.
 
 ### Data cleaning
 

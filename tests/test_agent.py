@@ -165,6 +165,31 @@ class PositionHelpersTest(unittest.TestCase):
         self.assertIsNone(usd_pnl("EUR/GBP", 10000, 0.001, 0.83))
 
 
+class NewsCalendarTest(unittest.TestCase):
+    def test_fomc_and_fred_parsing(self):
+        from forex_agent import news
+        pages = {
+            "fomc": "2026 FOMC Meetings January 27-28 Jan/Feb 31-1 March 17-18* "
+                    "December 8-9 2027 FOMC Meetings January 26-27 ",
+            "fred": "Employment Situation Friday, December 4, 2026 Friday, January 8, 2027",
+        }
+        orig = news._get
+        news._get = lambda url: pages["fomc" if "federalreserve" in url else "fred"]
+        try:
+            d = dt.date
+            self.assertEqual(news.fomc_dates(d(2026, 1, 1), d(2026, 12, 31)),
+                             [d(2026, 1, 28), d(2026, 2, 1), d(2026, 3, 18), d(2026, 12, 9)])
+            self.assertEqual(news.fred_dates(50, d(2026, 12, 1), d(2026, 12, 31)), [d(2026, 12, 4)])
+            now = dt.datetime(2026, 12, 3, 12, tzinfo=dt.timezone.utc)
+            ev, err = news.upcoming(48, now)
+            self.assertEqual(err, [])
+            # jobs report and CPI pages both return Dec 4 here; Fed Dec 9 is outside 48h
+            self.assertEqual([e[0] for e in ev][0], dt.datetime(2026, 12, 4, 13, 30, tzinfo=dt.timezone.utc))
+            self.assertNotIn("Fed rate decision", [e[1] for e in ev])
+        finally:
+            news._get = orig
+
+
 if __name__ == "__main__":
     unittest.main()
 
