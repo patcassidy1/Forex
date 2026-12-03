@@ -293,7 +293,8 @@ DEFAULT_PLAN = {
 
 
 def pip_size(pair: str) -> float:
-    return 0.01 if split_pair(pair)[1] == "JPY" else 0.0001
+    # JPY and HUF are quoted to 2-3 decimals, so a pip is 0.01; others 0.0001.
+    return 0.01 if split_pair(pair)[1] in ("JPY", "HUF") else 0.0001
 
 
 def to_account_ccy(amount: float, ccy: str, account: str, prices: dict[str, float]) -> float | None:

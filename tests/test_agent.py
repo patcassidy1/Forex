@@ -130,6 +130,15 @@ class TradePlanTests(unittest.TestCase):
         self.assertAlmostEqual(pair.atr(now, 14), 0.02)
 
 
+class PipSizeTest(unittest.TestCase):
+    def test_pip_sizes(self):
+        from forex_agent.signals import pip_size
+        self.assertEqual(pip_size("EUR/USD"), 0.0001)
+        self.assertEqual(pip_size("USD/JPY"), 0.01)
+        self.assertEqual(pip_size("USD/HUF"), 0.01)
+        self.assertEqual(pip_size("USD/SEK"), 0.0001)
+
+
 if __name__ == "__main__":
     unittest.main()
 

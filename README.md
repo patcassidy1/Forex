@@ -117,6 +117,14 @@ Each alert shows:
 
 Pairs at 3.5x ATR appear as a "watch level" minor signal without a notification.
 
+`python -m forex_agent.outliers` shows every pair's move today, over 5 days and
+from its 50-day average, in multiples of its normal daily range, with that
+pair's history after similar stretches. Timing check (2006-2026, 15 pairs):
+after a pair is 3.5x stretched, it falls back one normal day's range within
+5/10/20/40 days 34/49/64/74% of the time, versus 31/46/60/71% from any random
+day. Half the time it first goes another normal day further. A big run doesn't
+predict when the pullback comes.
+
 ## Day- and week-trading pattern scan
 
 `research/fetch.py` and `research/scan.py` test timing patterns on about 2.8
