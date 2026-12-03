@@ -212,8 +212,14 @@ a "steady pair" filter (only when the prior 6 months were range-bound).
 | 2.0 sd, steady pairs only | 256 | +0.16% | +0.06% | 12% |
 | 2.5 sd | 424 | -0.12% | +0.36% | 60% |
 
-None passes. Price got back to its average only about half the time; the rest
-it kept drifting. The steady filter helped a little but not reliably.
+None passes. Only about half the trades made money; the rest drifted further
+away. The steady filter helped a little but not reliably.
+
+Holding longer (`python research/mean_band_hold.py`, 2 sd trigger): allowing
+20 days -> 2 years raises the share that get back to the average from 9% to
+67% (72% for steady pairs), but net per trade falls from about 0% to -1.1%.
+The ones that don't come back lose 9-13% on average, the typical trade first
+goes 2-4% against you, and carry costs pile up. Patience doesn't fix it.
 
 ### CFTC positioning (Commitments of Traders)
 
