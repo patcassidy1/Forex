@@ -103,7 +103,7 @@ def render_brief(rows: list[dict]) -> str:
     lines = []
     for r in rows:
         side = "above" if r["stretch"] > 0 else "below"
-        hist = (f"past {r['n']}: pullback bet won {r["win20"]:.0%} over 20d, avg {r["fwd20"]:+.2f}%"
+        hist = (f"past {r['n']}: pullback bet won {r['win20']:.0%} over 20d, avg {r['fwd20']:+.2f}%"
                 if r["n"] else "never this stretched before")
         lines.append(f"{r['pair']} {abs(r['stretch']):.1f}x {side} 50d avg "
                      f"(today {r['day']:+.1f}x, 5d {r['week']:+.1f}x) | {hist}")
