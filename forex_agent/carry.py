@@ -15,6 +15,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import io
+import json
 import math
 import statistics as st
 import tomllib
@@ -31,26 +32,66 @@ FRED_CODE = {"USD": "US", "EUR": "EZ", "GBP": "GB", "JPY": "JP", "CAD": "CA", "A
              "ZAR": "ZA", "SEK": "SE", "MXN": "MX", "HUF": "HU", "NOK": "NO", "NZD": "NZ"}
 
 
-def fred_rates(ccy: str) -> dict[tuple[int, int], float]:
-    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id=IR3TIB01{FRED_CODE[ccy]}M156N"
-    for attempt in range(4):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; forex-agent)"})
-            with urllib.request.urlopen(req, timeout=60) as r:
-                rows = list(csv.reader(io.StringIO(r.read().decode())))
-            break
-        except OSError:
-            if attempt == 3:
-                raise
-            import time
-            time.sleep(3 * (attempt + 1))
+CACHE = Path(__file__).resolve().parent / "rates_cache.json"
+
+
+def _parse_fred_csv(text: str) -> dict[tuple[int, int], float]:
     out = {}
-    for d, v in rows[1:]:
+    for row in list(csv.reader(io.StringIO(text)))[1:]:
         try:
-            out[(int(d[:4]), int(d[5:7]))] = float(v) / 100
-        except ValueError:
+            out[(int(row[0][:4]), int(row[0][5:7]))] = float(row[1]) / 100
+        except (ValueError, IndexError):
             pass
     return out
+
+
+def _download(url: str) -> str:
+    """FRED rejects some clients (including fake browser user agents) but serves plain curl reliably."""
+    import subprocess
+    import time
+    errors = []
+    for attempt in range(3):
+        try:
+            r = subprocess.run(["curl", "-sf", "-m", "60", url],
+                               capture_output=True, text=True, timeout=90)
+            if r.returncode == 0 and r.stdout.startswith(("DATE", "observation_date")):
+                return r.stdout
+            errors.append(f"curl exit {r.returncode}")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            errors.append(f"curl: {e}")
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "curl/8"})
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return resp.read().decode()
+        except OSError as e:
+            errors.append(f"urllib: {e}")
+        time.sleep(3 * (attempt + 1))
+    raise OSError("; ".join(errors))
+
+
+def fred_rates(ccy: str) -> dict[tuple[int, int], float]:
+    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id=IR3TIB01{FRED_CODE[ccy]}M156N"
+    return _parse_fred_csv(_download(url))
+
+
+def load_rates(ccys) -> tuple[dict, list[str]]:
+    """Rates per currency, falling back to the bundled cache when FRED is unreachable."""
+    cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    rates, warnings = {}, []
+    for c in ccys:
+        try:
+            rates[c] = fred_rates(c)
+        except OSError as e:
+            if c not in cache:
+                raise
+            rates[c] = {tuple(map(int, k.split("-"))): v for k, v in cache[c].items()}
+            warnings.append(f"{c}: FRED unreachable ({str(e)[:80]}); using saved rates")
+    return rates, warnings
+
+
+def save_cache(rates: dict) -> None:
+    CACHE.write_text(json.dumps({c: {f"{y}-{m:02d}": v for (y, m), v in sorted(r.items()) if y >= 2010}
+                                 for c, r in rates.items()}, indent=0))
 
 
 def rate_on(series: dict, year: int, month: int, lag: int = 1) -> float | None:
@@ -67,9 +108,10 @@ def rate_on(series: dict, year: int, month: int, lag: int = 1) -> float | None:
 
 def load(pairs):
     ccys = sorted({c for p in pairs for c in split_pair(p)})
-    rates = {c: fred_rates(c) for c in ccys}  # FRED drops parallel requests; fetch one at a time
+    rates, warnings = load_rates(ccys)  # one at a time: FRED drops parallel requests
     with ThreadPoolExecutor(4) as ex:
         bars = dict(zip(pairs, ex.map(bt.fetch_bars, pairs)))
+    load.warnings = warnings
     return rates, bars
 
 
@@ -208,6 +250,8 @@ def monthly_report(cfg: dict) -> str:
     if stale:
         lines.append("Stale rate data (latest month on FRED): " + ", ".join(stale) +
                      ". Check those central banks haven't moved rates since.")
+    for w in getattr(load, "warnings", []):
+        lines.append("Note: " + w)
     lines.append("Backtest 2017-2026: about +3.7%/yr at this risk level, worst drawdown about -15%. "
                  "No 2008-style carry crash in the sample. Not financial advice.")
     return "\n".join(lines)
